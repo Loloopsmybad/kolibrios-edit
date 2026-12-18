@@ -64,6 +64,8 @@ display_fill_rect_small:
     cmp al, CHAR_W
     jb .yloop
     inc dword [r_y]
+    mov eax, [r_x0]                 ; reset X for the next row
+    mov [r_x], eax
     mov eax, [r_y]
     sub eax, [r_y0]
     cmp al, CHAR_H

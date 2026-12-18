@@ -1,63 +1,26 @@
 """Automated self-test for the DemonCore 32-bit graphics shell.
 
 Launches QEMU headless, injects keys through the monitor, reads the OS text
-buffer from guest RAM (0x1000 + 0xDCC = 0x1DCC), and asserts behaviour.
-No human feedback required.
+buffer from guest RAM, and asserts behaviour. No human feedback required.
 """
 import os
-import re
-import socket
 import subprocess
 import time
 
+from selftest_common import Monitor, symbol_offsets, xp
+
 QEMU = r"C:\Program Files\qemu\qemu-system-x86_64.exe"
-IMAGE = r"D:\samsung\kolibrios-edit\32\build\os.img"
+ROOT = os.path.dirname(os.path.abspath(__file__))
+IMAGE = os.path.join(ROOT, "build", "os.img")
 MON_PORT = 4799
 VNC_PORT = 5999
-TEXT_BUF = 0x1DCC          # kernel loaded at 0x1000, text_buf at file offset 0xDCC
+TEXT_BUF = symbol_offsets()["text_buf"]
 BOOT_WAIT = 8
-
-ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-DUMP_LINE = re.compile(r"^([0-9a-fA-F]{4,}):\s+((?:0x[0-9a-fA-F]{2}\s*)+)", re.M)
-
-
-class Monitor:
-    def __init__(self, port):
-        self.sock = socket.create_connection(("127.0.0.1", port), timeout=2)
-        self.sock.settimeout(0.5)
-        self.drain()               # discard the startup banner
-
-    def drain(self):
-        out = b""
-        while True:
-            try:
-                chunk = self.sock.recv(65536)
-                if not chunk:
-                    break
-                out += chunk
-            except socket.timeout:
-                break
-        return out.decode("ascii", "replace")
-
-    def cmd(self, text, wait=0.35):
-        self.sock.sendall((text + "\n").encode())
-        time.sleep(wait)
-        return self.drain()
-
-    def close(self):
-        self.cmd("quit", 0.1)
-        self.sock.close()
 
 
 def text_screen(mon):
     """Read 2000 bytes of text_buf and render as 80x25 lines."""
-    raw = ANSI.sub("", mon.cmd("xp /2000bx 0x%X" % TEXT_BUF, 1.4))
-    vals = []
-    for m in DUMP_LINE.finditer(raw):
-        vals.extend(int(b, 16) for b in re.findall(r"0x([0-9a-fA-F]{2})", m.group(2)))
-    if len(vals) < 2000:
-        raise RuntimeError("only %d bytes of text_buf read" % len(vals))
-    vals = vals[:2000]
+    vals = xp(mon, TEXT_BUF, 2000, 1.4)
     lines = []
     for r in range(25):
         row = vals[r * 80:(r + 1) * 80]
@@ -144,7 +107,8 @@ def main():
     finally:
         if mon:
             try:
-                mon.close()
+                mon.cmd("quit", 0.1)
+                mon.s.close()
             except Exception:
                 pass
         proc.terminate()

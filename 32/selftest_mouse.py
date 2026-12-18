@@ -4,72 +4,27 @@ Launches QEMU headless, injects relative mouse motion via the monitor, and
 reads mouse_x/mouse_y and framebuffer pixels directly from guest RAM over
 the QEMU `xp` monitor command. No human feedback required.
 """
-import re
-import socket
+import os
 import subprocess
 import time
 
+from selftest_common import Monitor, dword, symbol_offsets, word, xp
+
 QEMU = r"C:\Program Files\qemu\qemu-system-x86_64.exe"
-IMAGE = r"D:\samsung\kolibrios-edit\32\build\os.img"
+ROOT = os.path.dirname(os.path.abspath(__file__))
+IMAGE = os.path.join(ROOT, "build", "os.img")
 MON_PORT = 4804
 VNC_PORT = 6004
-KERNEL = 0x1000
-MOUSE_X = KERNEL + 0x1BA7      # NASM listing offset 0x1BA7
-MOUSE_Y = KERNEL + 0x1BAB
+SYM = symbol_offsets()
+MOUSE_X = SYM["mouse_x"]
+MOUSE_Y = SYM["mouse_y"]
+MOUSE_ENABLED = SYM["mouse_enabled"]
 GFX_INFO = 0x9200              # fb dd, pitch dw, w dw, h dw, bpp db
 BOOT_WAIT = 8
 
-ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-DUMP_LINE = re.compile(r"^([0-9a-fA-F]{4,}):\s+((?:0x[0-9a-fA-F]{2}\s*)+)", re.M)
-
-
-class Monitor:
-    def __init__(self, port):
-        self.s = socket.create_connection(("127.0.0.1", port), timeout=2)
-        self.s.settimeout(0.5)
-        self.drain()               # discard the startup banner
-
-    def drain(self):
-        out = b""
-        while True:
-            try:
-                c = self.s.recv(65536)
-                if not c:
-                    break
-                out += c
-            except socket.timeout:
-                break
-        return out.decode("ascii", "replace")
-
-    def cmd(self, text, wait=0.4):
-        self.s.sendall((text + "\n").encode())
-        time.sleep(wait)
-        return self.drain()
-
-
-def xp_bytes(mon, addr, count, wait=0.5):
-    """Read `count` bytes at physical `addr`; parse only real dump lines."""
-    raw = ANSI.sub("", mon.cmd("xp /%dbx 0x%X" % (count, addr), wait))
-    vals = []
-    for m in DUMP_LINE.finditer(raw):
-        vals.extend(int(b, 16) for b in re.findall(r"0x([0-9a-fA-F]{2})", m.group(2)))
-    if len(vals) < count:
-        raise RuntimeError("xp read at 0x%X returned %d/%d bytes" % (addr, len(vals), count))
-    return vals[:count]
-
-
-def dword(mon, addr):
-    b = xp_bytes(mon, addr, 4)
-    return b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)
-
-
-def word(mon, addr):
-    b = xp_bytes(mon, addr, 2)
-    return b[0] | (b[1] << 8)
-
 
 def pixel(mon, fb, pitch, x, y):
-    b = xp_bytes(mon, fb + y * pitch + x * 4, 4)
+    b = xp(mon, fb + y * pitch + x * 4, 4)
     return b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)
 
 
@@ -94,7 +49,7 @@ def main():
 
         # The mouse driver finishes initialising slightly after the shell is up.
         for _ in range(20):
-            if xp_bytes(mon, KERNEL + 0x204F, 1)[0] == 1:   # mouse_enabled
+            if xp(mon, MOUSE_ENABLED, 1)[0] == 1:
                 break
             time.sleep(0.5)
 

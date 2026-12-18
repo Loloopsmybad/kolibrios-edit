@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SUITES = ("selftest.py", "selftest_mouse.py")
+SUITES = ("selftest.py", "selftest_mouse.py", "selftest_overlap.py")
 
 
 def main():

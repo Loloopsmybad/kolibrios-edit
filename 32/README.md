@@ -49,23 +49,30 @@ inspection.
 py 32\selftest_all.py
 ```
 
-This runs two suites:
+This runs three suites (32 checks total):
 
 - `32\selftest.py` - boot banner, prompt, typing, Backspace, `cls`, `help`,
   scrolling and kernel liveness (8 checks).
 - `32\selftest_mouse.py` - VBE framebuffer info, initial cursor position,
   arrow rendering, X/Y movement, no cursor trail and screen-edge clamping
   (8 checks).
+- `32\selftest_overlap.py` - renders `xy`, backspaces over earlier glyphs,
+  then compares **every pixel** of each 8x16 cell against the embedded font
+  bitmap, including a dense overwrite sequence (16 checks). This catches
+  stale/overlapping glyphs that are invisible in a text-buffer dump.
 
-Both must report `8/8 passed`. The harness strips QEMU's echoed command
-text and ANSI escape sequences before parsing `xp` dumps, and uses a
-warm-up key plus ~500 ms between injected keys because QEMU drops the
-first key of a fresh monitor connection.
+Every suite must report all checks passed and the runner must exit 0.
+`32\selftest_common.py` strips QEMU's echoed command text and ANSI escapes
+before parsing `xp` dumps, re-reads a dump if its addresses do not follow
+the expected sequence, and derives all guest-RAM symbol addresses from a
+fresh NASM listing. A symbol at listing offset `0xNNN` has physical
+address `0x1000 + 0xNNN` because the kernel is loaded at `0x1000`, so the
+tests keep working when the kernel grows or shrinks.
 
-Guest-RAM addresses used by the harness come from the NASM listing
-(`nasm -f bin -l ... kernel.asm`): a symbol at listing offset `0xNNN`
-has physical address `0x1000 + 0xNNN` because the kernel is loaded at
-`0x1000`.
+Note for changes to the display driver: the cell-clear routine must reset
+its X counter on every new row. Without `mov eax,[r_x0] / mov [r_x],eax`
+in the row loop it clears a diagonal staircase instead of an 8x16 cell,
+leaving old glyph pixels behind (visible as overlapping text).
 
 ## Build / run
 
