@@ -9,6 +9,9 @@ CHAR_W   equ 8
 CHAR_H   equ 16
 TEXT_COLS equ 80
 TEXT_ROWS equ 25
+SB_BASE  equ 0xB0000     ; unused VGA text VRAM in LFB mode
+SB_LINES equ 256
+VIEW_BUF equ 0xB5000     ; 80x25 snapshot of the visible scrollback window
 
 display_init:
     pushad
@@ -24,6 +27,17 @@ display_init:
     mov dword [bg], 0x00000030
     mov dword [text_col], 0
     mov dword [text_row], 0
+    ; Scrollback lives in unused VGA text VRAM; clear it on boot.
+    mov edi, SB_BASE
+    mov ecx, (SB_LINES * 80) / 4
+    xor eax, eax
+    rep stosd
+    mov edi, VIEW_BUF
+    mov ecx, 2000 / 4
+    rep stosd
+    mov dword [sb_head], 0
+    mov dword [sb_count], 0
+    mov dword [sb_view], 0
     popad
     ret
 
@@ -144,6 +158,107 @@ display_render_all:
     popad
     ret
 
+display_render_view:
+    ; Repaint 25 rows from the scrollback window selected by [sb_view].
+    ; 0 = live text_buf; 1 = one line above the top, etc.
+    pushad
+    xor ebx, ebx                    ; screen row
+.row:
+    mov eax, [sb_count]
+    sub eax, [sb_view]
+    add eax, ebx                    ; history line index
+    cmp eax, [sb_count]
+    jb .from_sb
+    sub eax, [sb_count]             ; row index inside text_buf
+    imul eax, 80
+    mov esi, text_buf
+    add esi, eax
+    jmp .src_ready
+.from_sb:
+    mov edx, [sb_head]
+    sub edx, [sb_count]
+    add edx, eax
+    cmp edx, 0
+    jge .ring_ok
+    add edx, SB_LINES
+.ring_ok:
+    imul edx, 80
+    mov esi, SB_BASE
+    add esi, edx
+.src_ready:
+    ; snapshot this source line into view_buf (also makes it testable)
+    mov eax, ebx
+    imul eax, 80
+    add eax, VIEW_BUF
+    mov edi, eax
+    push esi
+    mov ecx, 80
+    rep movsb
+    pop esi
+    xor ebp, ebp                    ; column
+.col:
+    movzx eax, byte [esi + ebp]
+    mov [tmp_ch], al
+    mov eax, ebp
+    imul eax, CHAR_W                ; x
+    mov ecx, eax
+    mov edx, ebx
+    shl edx, 4                      ; y
+    push ebx
+    mov eax, ecx
+    mov ebx, edx
+    mov esi, [bg]
+    call display_fill_rect_small
+    pop ebx
+    cmp byte [tmp_ch], 0
+    je .next
+    mov al, [tmp_ch]
+    mov ecx, ebp
+    imul ecx, CHAR_W
+    mov edx, ebx
+    shl edx, 4
+    call display_glyph
+.next:
+    inc ebp
+    cmp ebp, 80
+    jb .col
+    inc ebx
+    cmp ebx, 25
+    jb .row
+
+    ; status label in the top-right corner
+    mov esi, scroll_label
+    mov ecx, 74
+.status:
+    lodsb
+    test al, al
+    jz .status_done
+    mov [tmp_ch], al
+    mov eax, ecx
+    imul eax, CHAR_W
+    mov [g_x], eax
+    mov dword [g_y], 0
+    xor ebx, ebx
+    mov esi, [bg]
+    call display_fill_rect_small
+    mov al, [tmp_ch]
+    mov ecx, [g_x]
+    xor edx, edx
+    call display_glyph
+    inc ecx
+    jmp .status
+.status_done:
+    popad
+    ret
+
+display_leave_view:
+    pushad
+    mov dword [sb_view], 0
+    call display_render_all
+    call mouse_show
+    popad
+    ret
+
 display_clear:
     pushad
     mov edi, [fb]
@@ -247,8 +362,32 @@ display_putc:
     popad
     ret
 
+save_scrollback_line:
+    pushad
+    mov eax, [sb_head]
+    imul eax, 80
+    add eax, SB_BASE
+    mov edi, eax
+    mov esi, text_buf
+    mov ecx, 80
+    cld
+    rep movsb
+    inc dword [sb_head]
+    cmp dword [sb_head], SB_LINES
+    jb .head_ok
+    mov dword [sb_head], 0
+.head_ok:
+    inc dword [sb_count]
+    cmp dword [sb_count], SB_LINES
+    jbe .count_ok
+    mov dword [sb_count], SB_LINES
+.count_ok:
+    popad
+    ret
+
 display_scroll:
     pushad
+    call save_scrollback_line      ; preserve the line that scrolls off
     ; shift framebuffer rows up by one
     mov esi, [fb]
     movzx eax, word [pitch]
@@ -435,6 +574,10 @@ fg       dd 0x00FFFFFF
 bg       dd 0x00000030
 text_col dd 0
 text_row dd 0
+sb_head  dd 0
+sb_count dd 0
+sb_view  dd 0
+scroll_label db "SCROLL", 0
 tmp_ch   db 0
 g_x      dd 0
 g_y      dd 0

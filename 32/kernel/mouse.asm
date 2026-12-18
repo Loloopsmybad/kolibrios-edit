@@ -72,6 +72,17 @@ mouse_disable:
     popa
     ret
 
+mouse_show:
+    pusha
+    cmp byte [mouse_enabled], 0
+    jne .done
+    mov byte [mouse_enabled], 1
+    call mouse_save_bg
+    call mouse_draw_arrow
+.done:
+    popa
+    ret
+
 mouse_task:
     pusha
     cmp byte [mouse_enabled], 0

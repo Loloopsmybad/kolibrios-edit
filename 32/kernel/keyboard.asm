@@ -19,10 +19,32 @@ keyboard_handler:
     pushad
     in al, 0x60
     mov [last_scancode], al
+    cmp byte [key_e0], 0
+    jne .extended
+    cmp al, 0xE0                 ; extended-key prefix
+    jne .normal
+    mov byte [key_e0], 1
+    jmp .eoi
+.extended:
+    mov byte [key_e0], 0
+    cmp al, 0x49                 ; Page Up
+    je .pageup
+    cmp al, 0x51                 ; Page Down
+    je .pagedown
+    xor al, al                   ; ignore other extended keys
+    jmp .mapped
+.pageup:
+    mov al, 0x11
+    jmp .mapped
+.pagedown:
+    mov al, 0x12
+    jmp .mapped
+.normal:
     cmp al, 0x80                 ; key-release codes
     jae .eoi
     movzx eax, al
     mov al, [scancode_table + eax]
+.mapped:
     test al, al
     jz .eoi
     mov ebx, [key_pos]
@@ -72,6 +94,7 @@ key_get:
 
 scancode_table times 128 db 0
 last_scancode  db 0
+key_e0         db 0
 key_buffer     times 256 db 0
 key_pos        dd 0
 key_read_pos   dd 0

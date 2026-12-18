@@ -13,6 +13,14 @@ shell_run:
     jmp .loop
 .have_key:
     call key_get
+    cmp al, 0x11
+    je .pageup
+    cmp al, 0x12
+    je .pagedown
+    cmp dword [sb_view], 0
+    je .normal_key
+    call display_leave_view       ; any other key returns to the live screen
+.normal_key:
     cmp al, 0x0D
     je .enter
     cmp al, 0x08
@@ -25,6 +33,12 @@ shell_run:
     jae .loop
     mov [input_buf + ebx], al
     inc dword [input_len]
+    jmp .loop
+.pageup:
+    call shell_pageup
+    jmp .loop
+.pagedown:
+    call shell_pagedown
     jmp .loop
 .backspace:
     cmp dword [input_len], 0
@@ -42,7 +56,43 @@ shell_run:
     mov byte [input_buf + ebx], 0
     call shell_parse
     mov dword [input_len], 0
+    mov esi, prompt
+    call display_puts
     jmp .loop
+
+shell_pageup:
+    pushad
+    cmp dword [sb_count], 0
+    je .done
+    cmp dword [sb_view], 0
+    jne .already
+    call mouse_disable
+.already:
+    inc dword [sb_view]
+    mov eax, [sb_count]
+    cmp [sb_view], eax
+    jbe .render
+    mov [sb_view], eax
+.render:
+    call display_render_view
+.done:
+    popad
+    ret
+
+shell_pagedown:
+    pushad
+    cmp dword [sb_view], 0
+    je .done
+    dec dword [sb_view]
+    cmp dword [sb_view], 0
+    jne .render
+    call display_leave_view
+    jmp .done
+.render:
+    call display_render_view
+.done:
+    popad
+    ret
 
 shell_parse:
     pushad

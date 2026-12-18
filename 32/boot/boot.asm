@@ -2,10 +2,10 @@
 ; Loads kernel, copies VGA font, sets 32bpp VBE LFB mode, enters protected mode.
 
 bits 16
-org 0x7C00
+org 0x0600             ; relocate here before loading a large kernel
 
 KERNEL_LBA     equ 1
-KERNEL_SECTORS equ 53
+KERNEL_SECTORS equ 56
 KERNEL_OFFSET  equ 0x1000
 
 VBE_INFO  equ 0x9000
@@ -14,12 +14,23 @@ GFX_INFO  equ 0x9200     ; fb dd, pitch dw, w dw, h dw, bpp db
 FONT_BUF  equ 0x8000     ; 256 * 16 bytes
 
 start:
+    ; BIOS loaded us at 0x7C00. Copy ourselves to 0x0600 so the kernel
+    ; (loaded at 0x1000 for 56 sectors, ending at 0x8000) cannot overwrite
+    ; the code that is still executing.
     cli
     xor ax, ax
     mov ds, ax
     mov es, ax
     mov ss, ax
-    mov sp, 0x7C00
+    mov sp, 0x9F00
+    cld
+    mov si, 0x7C00
+    mov di, 0x0600
+    mov cx, 256
+    rep movsw
+    jmp 0x0000:start_reloc
+
+start_reloc:
     sti
 
     mov word [dapa + 2], KERNEL_SECTORS
