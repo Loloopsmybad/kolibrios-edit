@@ -4,3 +4,5 @@ build/
 *.vdi
 *.padded
 *.pad
+__pycache__/
+*.pyc
