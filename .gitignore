@@ -1,0 +1,6 @@
+build/
+*.img
+*.bin
+*.vdi
+*.padded
+*.pad

@@ -1,0 +1,367 @@
+; ============================================================
+; 32-bit shell - uses only our own display driver API
+; ============================================================
+
+shell_run:
+.loop:
+    cli
+    call mouse_task
+    sti
+    call key_available
+    jnz .have_key
+    hlt                         ; woken by IRQ1 / IRQ12
+    jmp .loop
+.have_key:
+    call key_get
+    cmp al, 0x0D
+    je .enter
+    cmp al, 0x08
+    je .backspace
+    cmp al, 0x20
+    jb .loop                    ; ignore other control codes
+    call display_putc
+    mov ebx, [input_len]
+    cmp ebx, 127
+    jae .loop
+    mov [input_buf + ebx], al
+    inc dword [input_len]
+    jmp .loop
+.backspace:
+    cmp dword [input_len], 0
+    je .loop
+    dec dword [input_len]
+    mov ebx, [input_len]
+    mov byte [input_buf + ebx], 0      ; terminate the shortened line
+    dec dword [text_col]               ; cursor sat after the deleted char
+    call display_clear_current_cell
+    jmp .loop
+.enter:
+    mov al, 0x0A
+    call display_putc
+    mov ebx, [input_len]
+    mov byte [input_buf + ebx], 0
+    call shell_parse
+    mov dword [input_len], 0
+    jmp .loop
+
+shell_parse:
+    pushad
+    mov esi, input_buf
+.skip:
+    cmp byte [esi], ' '
+    jne .found
+    inc esi
+    jmp .skip
+.found:
+    cmp byte [esi], 0
+    je .done
+    mov edi, esi
+.token:
+    cmp byte [edi], 0
+    je .end
+    cmp byte [edi], ' '
+    je .end
+    inc edi
+    jmp .token
+.end:
+    cmp byte [edi], 0
+    jne .has_args
+    mov [shell_args], edi
+    jmp .search
+.has_args:
+    mov byte [edi], 0
+    inc edi
+    mov [shell_args], edi
+.search:
+    mov esi, input_buf
+    xor ebx, ebx
+.next:
+    mov eax, [cmd_table + ebx]
+    test eax, eax
+    jz .unknown
+    mov edi, eax
+    call str_equal
+    jc .matched
+    add ebx, 8
+    jmp .next
+.matched:
+    mov esi, [shell_args]
+    mov eax, [cmd_table + ebx + 4]
+    call eax
+    jmp .done
+.unknown:
+    mov esi, msg_unknown
+    call display_puts
+.done:
+    popad
+    ret
+
+str_equal:
+    pushad
+.loop:
+    mov al, [esi]
+    cmp al, [edi]
+    jne .no
+    test al, al
+    jz .yes
+    inc esi
+    inc edi
+    jmp .loop
+.yes:
+    stc
+    jmp .done
+.no:
+    clc
+.done:
+    popad
+    ret
+
+parse_hex_byte:
+    ; ESI = hex string -> AL, CF on error
+    push ebx
+    xor ax, ax
+.loop:
+    mov bl, [esi]
+    test bl, bl
+    jz .ok
+    cmp bl, '0'
+    jb .err
+    cmp bl, '9'
+    jbe .digit
+    cmp bl, 'A'
+    jb .err
+    cmp bl, 'F'
+    ja .err
+    sub bl, 'A' - 10
+    jmp .have
+.digit:
+    sub bl, '0'
+.have:
+    shl al, 4
+    or al, bl
+    inc esi
+    jmp .loop
+.err:
+    stc
+    jmp .done
+.ok:
+    clc
+.done:
+    pop ebx
+    ret
+
+; ---- handlers ----
+
+shell_help:
+    pushad
+    mov esi, help_text
+    call display_puts
+    popad
+    ret
+
+shell_clear:
+    pushad
+    call display_clear
+    popad
+    ret
+
+shell_echo:
+    pushad
+    call display_puts
+    call display_newline
+    popad
+    ret
+
+shell_ver:
+    pushad
+    mov esi, ver_text
+    call display_puts
+    popad
+    ret
+
+shell_cpu:
+    pushad
+    xor eax, eax
+    cpuid
+    mov [cpu_buf + 0], ebx
+    mov [cpu_buf + 4], edx
+    mov [cpu_buf + 8], ecx
+    mov byte [cpu_buf + 12], 0
+    mov esi, cpu_label
+    call display_puts
+    mov esi, cpu_buf
+    call display_puts
+    call display_newline
+    popad
+    ret
+
+shell_color:
+    pushad
+    call parse_hex_byte
+    jc .bad
+    call display_set_attr
+    jmp .done
+.bad:
+    mov esi, msg_color_usage
+    call display_puts
+.done:
+    popad
+    ret
+
+shell_mouse:
+    pushad
+    call skip_arg_spaces
+    cmp word [esi], 'on'
+    jne .try_off
+    cmp byte [esi + 2], 0
+    jne .bad
+    call mouse_install
+    mov esi, msg_mouse_on
+    call display_puts
+    jmp .done
+.try_off:
+    cmp word [esi], 'of'
+    jne .bad
+    cmp byte [esi + 2], 'f'
+    jne .bad
+    call mouse_disable
+    mov esi, msg_mouse_off
+    call display_puts
+    jmp .done
+.bad:
+    mov esi, msg_mouse_usage
+    call display_puts
+.done:
+    popad
+    ret
+
+shell_pos:
+    pushad
+    mov esi, pos_x
+    call display_puts
+    mov eax, [mouse_x]
+    call display_put_hex16
+    mov esi, pos_y
+    call display_puts
+    mov eax, [mouse_y]
+    call display_put_hex16
+    mov esi, pos_btn
+    call display_puts
+    xor eax, eax
+    mov al, [mouse_buttons]
+    call display_put_hex8
+    call display_newline
+    popad
+    ret
+
+shell_key:
+    pushad
+    mov esi, key_label
+    call display_puts
+    xor eax, eax
+    mov al, [last_scancode]
+    call display_put_hex8
+    call display_newline
+    popad
+    ret
+
+shell_box:
+    pushad
+    mov word [d_x1], 40
+    mov word [d_y1], 64
+    mov word [d_x2], 200
+    mov word [d_y2], 160
+    mov edi, 0x0000FFFF          ; yellow
+    call display_rect
+    popad
+    ret
+
+shell_reboot:
+    mov al, 0xFE
+    mov dx, 0x64
+    out dx, al
+    cli
+.hlt:
+    hlt
+    jmp .hlt
+
+shell_halt:
+    mov esi, halt_msg
+    call display_puts
+    cli
+.halt:
+    hlt
+    jmp .halt
+
+skip_arg_spaces:
+    cmp byte [esi], ' '
+    jne .done
+    inc esi
+    jmp skip_arg_spaces
+.done:
+    ret
+
+; ---- command table ----
+name_help   db "help", 0
+name_cls    db "cls", 0
+name_clear  db "clear", 0
+name_echo   db "echo", 0
+name_ver    db "ver", 0
+name_cpu    db "cpu", 0
+name_color  db "color", 0
+name_mouse  db "mouse", 0
+name_pos    db "pos", 0
+name_key    db "key", 0
+name_box    db "box", 0
+name_reboot db "reboot", 0
+name_halt   db "halt", 0
+name_exit   db "exit", 0
+
+cmd_table:
+    dd name_help,   shell_help
+    dd name_cls,    shell_clear
+    dd name_clear,  shell_clear
+    dd name_echo,   shell_echo
+    dd name_ver,    shell_ver
+    dd name_cpu,    shell_cpu
+    dd name_color,  shell_color
+    dd name_mouse,  shell_mouse
+    dd name_pos,    shell_pos
+    dd name_key,    shell_key
+    dd name_box,    shell_box
+    dd name_reboot, shell_reboot
+    dd name_halt,   shell_halt
+    dd name_exit,   shell_halt
+    dd 0, 0
+
+; ---- text ----
+msg_unknown    db "  Unknown command. Type 'help'.", 0
+msg_color_usage db "  Usage: color XX (hex attribute)", 0
+msg_mouse_usage db "  Usage: mouse on | mouse off", 0
+msg_mouse_on   db "  Mouse enabled.", 0
+msg_mouse_off  db "  Mouse disabled.", 0
+pos_x          db "  X=", 0
+pos_y          db " Y=", 0
+pos_btn        db " Btn=", 0
+key_label      db "  Last scancode=", 0
+cpu_label      db "  CPU: ", 0
+halt_msg       db "  CPU halted. Press reset.", 0
+ver_text       db "  DemonCore 32-bit | native display + input drivers", 0
+help_text:
+    db "  help        show this list", 0x0A
+    db "  clear/cls   clear the screen", 0x0A
+    db "  echo <text> print text", 0x0A
+    db "  ver         version info", 0x0A
+    db "  cpu         CPUID vendor string", 0x0A
+    db "  color XX    set text colour attribute (hex)", 0x0A
+    db "  mouse on|off  toggle PS/2 cursor", 0x0A
+    db "  pos         mouse position and buttons", 0x0A
+    db "  key         last raw scancode", 0x0A
+    db "  box         display-driver rectangle demo", 0x0A
+    db "  reboot      restart via keyboard controller", 0x0A
+    db "  halt/exit   stop the CPU", 0x0A, 0
+
+input_buf   times 128 db 0
+input_len   dd 0
+shell_args  dd 0
+cpu_buf     times 13 db 0
