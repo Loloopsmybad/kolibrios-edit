@@ -9,6 +9,7 @@ jmp kernel_main
 %include "display.asm"
 %include "keyboard.asm"
 %include "mouse.asm"
+%include "syscall.asm"
 %include "shell.asm"
 
 kernel_main:
@@ -30,6 +31,7 @@ kernel_main:
 
     call init_scancodes
     call setup_idt
+    call setup_syscall
     call remap_pic
     call mouse_install
     sti

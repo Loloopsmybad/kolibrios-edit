@@ -326,6 +326,51 @@ shell_box:
     popad
     ret
 
+shell_sysdemo:
+    pushad
+    ; fn 14 - screen size
+    mov eax, 14
+    int 0x40
+    mov [sys_demo_val], eax
+    mov esi, sys_screen_label
+    call display_puts
+    mov eax, [sys_demo_val]
+    shr eax, 16
+    call display_put_hex16
+    mov al, 'x'
+    call display_putc
+    mov eax, [sys_demo_val]
+    and eax, 0xFFFF
+    call display_put_hex16
+    call display_newline
+    ; fn 37 - mouse position
+    mov eax, 37
+    xor ebx, ebx
+    int 0x40
+    mov [sys_demo_val], eax
+    mov esi, sys_mouse_label
+    call display_puts
+    mov eax, [sys_demo_val]
+    shr eax, 16
+    call display_put_hex16
+    mov al, ','
+    call display_putc
+    mov eax, [sys_demo_val]
+    and eax, 0xFFFF
+    call display_put_hex16
+    call display_newline
+    ; fn 1 - put a red pixel at (400,300)
+    mov eax, 1
+    mov ebx, 400
+    mov ecx, 300
+    mov edx, 0x00FF0000
+    int 0x40
+    mov esi, sys_ok
+    call display_puts
+    call display_newline
+    popad
+    ret
+
 shell_reboot:
     mov al, 0xFE
     mov dx, 0x64
@@ -363,6 +408,7 @@ name_mouse  db "mouse", 0
 name_pos    db "pos", 0
 name_key    db "key", 0
 name_box    db "box", 0
+name_sysdemo db "sysdemo", 0
 name_reboot db "reboot", 0
 name_halt   db "halt", 0
 name_exit   db "exit", 0
@@ -379,6 +425,7 @@ cmd_table:
     dd name_pos,    shell_pos
     dd name_key,    shell_key
     dd name_box,    shell_box
+    dd name_sysdemo, shell_sysdemo
     dd name_reboot, shell_reboot
     dd name_halt,   shell_halt
     dd name_exit,   shell_halt
@@ -397,6 +444,10 @@ key_label      db "  Last scancode=", 0
 cpu_label      db "  CPU: ", 0
 halt_msg       db "  CPU halted. Press reset.", 0
 ver_text       db "  DemonCore 32-bit | native display + input drivers", 0
+sys_screen_label db "  SYS screen=", 0
+sys_mouse_label  db "  SYS mouse=", 0
+sys_ok           db "  SYS OK (INT 0x40 pixel)", 0
+sys_demo_val     dd 0
 help_text:
     db "  help        show this list", 0x0A
     db "  clear/cls   clear the screen", 0x0A
@@ -408,6 +459,7 @@ help_text:
     db "  pos         mouse position and buttons", 0x0A
     db "  key         last raw scancode", 0x0A
     db "  box         display-driver rectangle demo", 0x0A
+    db "  sysdemo     KolibriOS-style INT 0x40 demo", 0x0A
     db "  reboot      restart via keyboard controller", 0x0A
     db "  halt/exit   stop the CPU", 0x0A, 0
 

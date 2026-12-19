@@ -18,6 +18,10 @@ display driver.
 - PIC remapped (master 0x20, slave 0x28)
 - `kernel/shell.asm` — line editor + command table; fresh prompt after each
   command
+- `kernel/syscall.asm` — KolibriOS-style `INT 0x40` syscall layer ported onto
+  our drivers: fn 1 put pixel, 2 get key, 4 draw text, 5 delay, 13 draw rect,
+  14 screen size, 37 mouse. Function number in EAX, EAX returns the result,
+  all other registers preserved. `sysdemo` command exercises it.
 
 ## Scrolling / scrollback
 
@@ -37,7 +41,7 @@ VBE LFB mode is active).
 ## Shell commands
 
 `help`, `clear`/`cls`, `echo <text>`, `ver`, `cpu`, `color XX`,
-`mouse on|off`, `pos`, `key`, `box`, `reboot`, `halt`/`exit`.
+`mouse on|off`, `pos`, `key`, `box`, `sysdemo`, `reboot`, `halt`/`exit`.
 `Page Up` / `Page Down` scroll through previous output.
 
 ## Important bug fixed
@@ -66,7 +70,8 @@ inspection.
 py 32\selftest_all.py
 ```
 
-This runs five suites (48 checks total):
+This runs seven suites (58 checks total). The full run takes several
+minutes; each `32\selftest_*.py` can also be run on its own.
 
 - `32\selftest.py` - boot banner, prompt, typing, Backspace, `cls`, `help`,
   scrolling and kernel liveness (8 checks).
@@ -82,6 +87,11 @@ This runs five suites (48 checks total):
   exact history window and that typing returns to the live screen (12 checks).
 - `32\selftest_keyring.py` - sends 270 keys to prove the keyboard ring buffer
   keeps working past its 256-byte size, then runs a command (4 checks).
+- `32\selftest_scroll_edge.py` - proves scrolling starts exactly when the
+  80x25 grid fills: no scroll at 24 lines, one scroll at the 25th, cursor on
+  the bottom row (6 checks).
+- `32\selftest_syscall.py` - runs `sysdemo` and verifies `INT 0x40` functions
+  14 (screen size) and 1 (put pixel) through their visible effects (4 checks).
 
 Every suite must report all checks passed and the runner must exit 0.
 `32\selftest_common.py` strips QEMU's echoed command text and ANSI escapes
