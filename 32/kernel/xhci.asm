@@ -341,10 +341,11 @@ xhci_address_device:
     mov edi, [xhci_cmd_next]
     mov dword [edi], INPUT_CTX
     mov dword [edi + 4], 0
+    mov dword [edi + 8], 0
     mov eax, [xhci_slot]
     shl eax, 24
-    mov dword [edi + 8], eax
-    mov dword [edi + 12], (17 << 10) | 1
+    or eax, (11 << 10) | 1                 ; slot ID in control dword
+    mov dword [edi + 12], eax              ; CR_ADDRESS_DEVICE
     add dword [xhci_cmd_next], 16
     mov eax, [xhci_dboff]
     xor ecx, ecx

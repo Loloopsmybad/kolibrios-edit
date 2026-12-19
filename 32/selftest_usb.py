@@ -66,6 +66,9 @@ def main():
         check("device addressed", "ADDR CC=01" in text, repr(text[:700]))
         check("device descriptor read", "DESC CC=01" in text and "VID=" in text,
               repr(text[:900]))
+        print("DCBAAP[1]:", " ".join("%02X" % b for b in xp(mon, 0x30008, 8, 0.5)))
+        print("INPUT CTX:", " ".join("%02X" % b for b in xp(mon, 0x40400, 96, 0.6)))
+        print("CMD TRB1:", " ".join("%02X" % b for b in xp(mon, 0x31010, 16, 0.5)))
         check("kernel alive", True)
 
     except Exception as exc:
