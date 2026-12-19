@@ -473,28 +473,6 @@ shell_usbslot:
     call display_puts
     mov eax, [xhci_cc]
     call display_put_hex8
-    mov esi, usb_ev_label
-    call display_puts
-    mov eax, [ERING_ADDR + 0]
-    shr eax, 16
-    call display_put_hex16
-    mov eax, [ERING_ADDR + 0]
-    call display_put_hex16
-    mov eax, [ERING_ADDR + 4]
-    shr eax, 16
-    call display_put_hex16
-    mov eax, [ERING_ADDR + 4]
-    call display_put_hex16
-    mov eax, [ERING_ADDR + 8]
-    shr eax, 16
-    call display_put_hex16
-    mov eax, [ERING_ADDR + 8]
-    call display_put_hex16
-    mov eax, [ERING_ADDR + 12]
-    shr eax, 16
-    call display_put_hex16
-    mov eax, [ERING_ADDR + 12]
-    call display_put_hex16
     call display_newline
     popad
     ret
@@ -523,15 +501,6 @@ shell_usbdev:
     call display_put_hex8
     movzx eax, byte [DESC_BUF + 9]
     call display_put_hex8
-    mov esi, usb_ev_label
-    call display_puts
-    mov eax, [ERING_ADDR + 8]
-    shr eax, 16
-    call display_put_hex16
-    mov eax, [ERING_ADDR + 8]
-    call display_put_hex16
-    mov eax, [ERING_ADDR + 12]
-    call display_put_hex16
     call display_newline
     popad
     ret
@@ -651,7 +620,6 @@ smp_label        db "  APs=", 0
 smp_ticks        db " ticks0=", 0
 usb_slot_label   db "  SLOT=", 0
 usb_cc_label     db " CC=", 0
-usb_ev_label     db " EV=", 0
 usb_addr_label   db "  ADDR CC=", 0
 usb_desc_label   db "  DESC CC=", 0
 usb_vid_label    db " VID=", 0

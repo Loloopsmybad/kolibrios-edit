@@ -32,6 +32,11 @@ display driver.
   UVC capture driver can replace the source function later.
 - `kernel/timer.asm` — PIT IRQ0 at ~100 Hz drives GUI animation and wakes the
   shell from `HLT`.
+- `kernel/pci.asm`, `kernel/xhci.asm` — real USB driver work toward the camera:
+  PCI enumeration, xHCI BAR assignment/enable/reset/run, command and event
+  rings, Enable Slot (`usbslot`) and Address Device (`usbaddr`) all verified.
+  `usbdev` (GET_DESCRIPTOR control transfer) is **not yet working** — the
+  camera pipeline is incomplete and the CAM app still uses a software source.
 
 ## Scrolling / scrollback
 

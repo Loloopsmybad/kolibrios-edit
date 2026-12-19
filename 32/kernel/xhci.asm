@@ -226,6 +226,53 @@ usb_init_xhci:
     ret
 
 ; ---- command/event processing ----
+; ECX = wanted event type; returns EAX=1 if found, sets xhci_cc/xhci_evt_slot
+xhci_wait_event:
+    pushad
+    mov [xhci_want], ecx
+    mov dword [xhci_cc], 0xFFFFFFFF
+    mov dword [xhci_evt_slot], 0
+    mov dword [xhci_retry], 16
+.outer:
+    mov edx, 256
+    mov edi, ERING_ADDR
+.scan:
+    mov eax, [edi + 12]
+    test eax, 1
+    jz .next
+    shr eax, 10
+    and eax, 0x3F
+    cmp eax, [xhci_want]
+    jne .next
+    mov eax, [edi + 8]
+    shr eax, 24
+    mov [xhci_cc], eax
+    mov eax, [edi + 12]
+    shr eax, 24
+    and eax, 0xFF
+    mov [xhci_evt_slot], eax
+    lea ecx, [edi + 16]
+    or ecx, 8                      ; EHB
+    mov eax, [xhci_int0]
+    add eax, 0x18
+    call xhci_write32
+    popad
+    mov eax, 1
+    ret
+.next:
+    add edi, 16
+    dec edx
+    jnz .scan
+    dec dword [xhci_retry]
+    jnz .outer
+    popad
+    xor eax, eax
+    ret
+
+xhci_want     dd 0
+xhci_evt_slot dd 0
+xhci_retry    dd 0
+
 xhci_enable_slot:
     pushad
     ; build Enable Slot TRB (type 9, cycle 1) at command ring head
@@ -238,34 +285,10 @@ xhci_enable_slot:
     mov eax, [xhci_dboff]
     xor ecx, ecx
     call xhci_write32
-    ; poll event ring for Command Completion Event (type 33)
-    mov edi, ERING_ADDR
-    mov ecx, 0x04000000
-.poll:
-    mov eax, [edi + 12]
-    test eax, 1
-    jz .again
-    shr eax, 10
-    and eax, 0x3F
-    cmp eax, 33
-    jne .again
-    mov eax, [edi + 8]
-    shr eax, 24
-    mov [xhci_cc], eax
-    mov eax, [edi + 12]            ; event control dword
-    shr eax, 24                    ; slot ID is bits 31..24
-    and eax, 0xFF
+    mov ecx, 33
+    call xhci_wait_event
+    mov eax, [xhci_evt_slot]
     mov [xhci_slot], eax
-    ; acknowledge the event (ERDP = ring base | EHB)
-    mov eax, [xhci_int0]
-    add eax, 0x18
-    mov ecx, ERING_ADDR | 8
-    call xhci_write32
-    jmp .done
-.again:
-    loop .poll
-    mov dword [xhci_cc], 0xFFFFFFFF
-    mov dword [xhci_slot], 0
 .done:
     popad
     ret
@@ -308,28 +331,8 @@ xhci_address_device:
     mov eax, [xhci_dboff]
     xor ecx, ecx
     call xhci_write32
-    ; poll event
-    mov edi, ERING_ADDR
-    mov ecx, 0x04000000
-.apoll:
-    mov eax, [edi + 12]
-    test eax, 1
-    jz .aagain
-    shr eax, 10
-    and eax, 0x3F
-    cmp eax, 33
-    jne .aagain
-    mov eax, [edi + 8]
-    shr eax, 24
-    mov [xhci_cc], eax
-    mov eax, [xhci_int0]
-    add eax, 0x18
-    mov ecx, ERING_ADDR | 8
-    call xhci_write32
-    jmp .adone
-.aagain:
-    loop .apoll
-    mov dword [xhci_cc], 0xFFFFFFFF
+    mov ecx, 33
+    call xhci_wait_event
 .adone:
     popad
     ret
@@ -365,28 +368,8 @@ xhci_get_desc:
     add eax, 4                     ; slot 1 doorbell
     mov ecx, 1                     ; xHCI endpoint ID 1 = EP0
     call xhci_write32
-    ; poll for Transfer Event (type 32)
-    mov edi, ERING_ADDR
-    mov ecx, 0x04000000
-.gdpoll:
-    mov eax, [edi + 12]
-    test eax, 1
-    jz .gdagain
-    shr eax, 10
-    and eax, 0x3F
-    cmp eax, 32
-    jne .gdagain
-    mov eax, [edi + 8]
-    shr eax, 24
-    mov [xhci_cc], eax
-    mov eax, [xhci_int0]
-    add eax, 0x18
-    mov ecx, ERING_ADDR | 8
-    call xhci_write32
-    jmp .gddone
-.gdagain:
-    loop .gdpoll
-    mov dword [xhci_cc], 0xFFFFFFFF
+    mov ecx, 32
+    call xhci_wait_event
 .gddone:
     popad
     ret
