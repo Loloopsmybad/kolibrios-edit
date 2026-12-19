@@ -462,6 +462,80 @@ shell_usbinit:
     popad
     ret
 
+shell_usbslot:
+    pushad
+    call xhci_enable_slot
+    mov esi, usb_slot_label
+    call display_puts
+    mov eax, [xhci_slot]
+    call display_put_hex8
+    mov esi, usb_cc_label
+    call display_puts
+    mov eax, [xhci_cc]
+    call display_put_hex8
+    mov esi, usb_ev_label
+    call display_puts
+    mov eax, [ERING_ADDR + 0]
+    shr eax, 16
+    call display_put_hex16
+    mov eax, [ERING_ADDR + 0]
+    call display_put_hex16
+    mov eax, [ERING_ADDR + 4]
+    shr eax, 16
+    call display_put_hex16
+    mov eax, [ERING_ADDR + 4]
+    call display_put_hex16
+    mov eax, [ERING_ADDR + 8]
+    shr eax, 16
+    call display_put_hex16
+    mov eax, [ERING_ADDR + 8]
+    call display_put_hex16
+    mov eax, [ERING_ADDR + 12]
+    shr eax, 16
+    call display_put_hex16
+    mov eax, [ERING_ADDR + 12]
+    call display_put_hex16
+    call display_newline
+    popad
+    ret
+
+shell_usbaddr:
+    pushad
+    call xhci_address_device
+    mov esi, usb_addr_label
+    call display_puts
+    mov eax, [xhci_cc]
+    call display_put_hex8
+    call display_newline
+    popad
+    ret
+
+shell_usbdev:
+    pushad
+    call xhci_get_desc
+    mov esi, usb_desc_label
+    call display_puts
+    mov eax, [xhci_cc]
+    call display_put_hex8
+    mov esi, usb_vid_label
+    call display_puts
+    movzx eax, byte [DESC_BUF + 8]
+    call display_put_hex8
+    movzx eax, byte [DESC_BUF + 9]
+    call display_put_hex8
+    mov esi, usb_ev_label
+    call display_puts
+    mov eax, [ERING_ADDR + 8]
+    shr eax, 16
+    call display_put_hex16
+    mov eax, [ERING_ADDR + 8]
+    call display_put_hex16
+    mov eax, [ERING_ADDR + 12]
+    call display_put_hex16
+    call display_newline
+    popad
+    ret
+
 shell_smpinfo:
     pushad
     mov esi, smp_label
@@ -518,6 +592,9 @@ name_desktop db "desktop", 0
 name_usbinfo db "usbinfo", 0
 name_usbinit db "usbinit", 0
 name_smpinfo db "smpinfo", 0
+name_usbslot db "usbslot", 0
+name_usbaddr db "usbaddr", 0
+name_usbdev db "usbdev", 0
 name_reboot db "reboot", 0
 name_halt   db "halt", 0
 name_exit   db "exit", 0
@@ -539,6 +616,9 @@ cmd_table:
     dd name_usbinfo, shell_usbinfo
     dd name_usbinit, shell_usbinit
     dd name_smpinfo, shell_smpinfo
+    dd name_usbslot, shell_usbslot
+    dd name_usbaddr, shell_usbaddr
+    dd name_usbdev, shell_usbdev
     dd name_reboot, shell_reboot
     dd name_halt,   shell_halt
     dd name_exit,   shell_halt
@@ -569,6 +649,12 @@ usb_caps         db " caps=", 0
 usb_fail         db "  XHCI init FAILED", 0
 smp_label        db "  APs=", 0
 smp_ticks        db " ticks0=", 0
+usb_slot_label   db "  SLOT=", 0
+usb_cc_label     db " CC=", 0
+usb_ev_label     db " EV=", 0
+usb_addr_label   db "  ADDR CC=", 0
+usb_desc_label   db "  DESC CC=", 0
+usb_vid_label    db " VID=", 0
 help_text:
     db "  help        show this list", 0x0A
     db "  clear/cls   clear the screen", 0x0A
@@ -585,6 +671,9 @@ help_text:
     db "  usbinfo     scan PCI for xHCI USB controller", 0x0A
     db "  usbinit     reset and start the xHCI controller", 0x0A
     db "  smpinfo     show running APs and work ticks", 0x0A
+    db "  usbslot     allocate an xHCI device slot", 0x0A
+    db "  usbaddr     address the USB device", 0x0A
+    db "  usbdev      read device descriptor", 0x0A
     db "  reboot      restart via keyboard controller", 0x0A
     db "  halt/exit   stop the CPU", 0x0A, 0
 

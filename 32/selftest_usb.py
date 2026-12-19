@@ -25,6 +25,7 @@ def main():
     proc = subprocess.Popen([
         QEMU, "-drive", "format=raw,if=ide,file=" + IMAGE,
         "-device", "qemu-xhci,id=xhci",
+        "-device", "usb-tablet,id=tablet,bus=xhci.0",
         "-vnc", "127.0.0.1:%d" % VNC_PORT, "-m", "128", "-vga", "std",
         "-display", "none", "-monitor", "tcp:127.0.0.1:%d,server" % MON_PORT,
         "-no-reboot",
@@ -43,6 +44,15 @@ def main():
         for ch in "usbinit":
             mon.cmd("sendkey " + ch, 0.4)
         mon.cmd("sendkey ret", 1.2)
+        for ch in "usbslot":
+            mon.cmd("sendkey " + ch, 0.4)
+        mon.cmd("sendkey ret", 1.2)
+        for ch in "usbaddr":
+            mon.cmd("sendkey " + ch, 0.4)
+        mon.cmd("sendkey ret", 1.2)
+        for ch in "usbdev":
+            mon.cmd("sendkey " + ch, 0.4)
+        mon.cmd("sendkey ret", 1.2)
 
         buf = xp(mon, TEXT_BUF, 2000, 1.4)
         text = "".join(chr(c) if 32 <= c < 127 else " " for c in buf)
@@ -50,6 +60,11 @@ def main():
               repr(text[:400]))
         check("xHCI controller running", "XHCI READY" in text and "FAILED" not in text,
               repr(text[:200]))
+        check("device slot allocated", "SLOT=01" in text and "CC=01" in text,
+              repr(text[:600]))
+        check("device addressed", "ADDR CC=01" in text, repr(text[:700]))
+        check("device descriptor read", "DESC CC=01" in text and "VID=" in text,
+              repr(text[:900]))
         check("kernel alive", True)
 
     except Exception as exc:

@@ -10,6 +10,10 @@ DCBAAP_ADDR equ 0x30000           ; 64-byte aligned
 CRCR_ADDR   equ 0x31000           ; 64-byte aligned
 ERST_ADDR   equ 0x32000           ; 64-byte aligned
 ERING_ADDR  equ 0x33000           ; 64-byte aligned
+DEV_CTX     equ 0x40000           ; 1024-byte device context
+INPUT_CTX   equ 0x40400           ; 1024-byte input context
+EP0_RING    equ 0x40800           ; 16 TRBs, link at end
+DESC_BUF    equ 0x42000
 
 pci_cfg_read:
     ; EAX = config address, ECX = offset -> EAX = data
@@ -184,7 +188,7 @@ usb_init_xhci:
     call xhci_write32
     mov eax, [xhci_int0]
     add eax, 0x10
-    mov ecx, ERST_ADDR
+    mov ecx, ERST_ADDR | 8           ; ERST PCS = 1
     call xhci_write32
     mov eax, [xhci_int0]
     add eax, 0x14
@@ -221,6 +225,174 @@ usb_init_xhci:
     popad
     ret
 
+; ---- command/event processing ----
+xhci_enable_slot:
+    pushad
+    ; build Enable Slot TRB (type 9, cycle 1) at command ring head
+    mov edi, CRCR_ADDR
+    mov ecx, 4
+    xor eax, eax
+    rep stosd
+    mov dword [CRCR_ADDR + 12], (9 << 10) | 1
+    ; ring doorbell for target 0 (command ring)
+    mov eax, [xhci_dboff]
+    xor ecx, ecx
+    call xhci_write32
+    ; poll event ring for Command Completion Event (type 33)
+    mov edi, ERING_ADDR
+    mov ecx, 0x04000000
+.poll:
+    mov eax, [edi + 12]
+    test eax, 1
+    jz .again
+    shr eax, 10
+    and eax, 0x3F
+    cmp eax, 33
+    jne .again
+    mov eax, [edi + 8]
+    shr eax, 24
+    mov [xhci_cc], eax
+    mov eax, [edi + 12]            ; event control dword
+    shr eax, 24                    ; slot ID is bits 31..24
+    and eax, 0xFF
+    mov [xhci_slot], eax
+    ; acknowledge the event (ERDP = ring base | EHB)
+    mov eax, [xhci_int0]
+    add eax, 0x18
+    mov ecx, ERING_ADDR | 8
+    call xhci_write32
+    jmp .done
+.again:
+    loop .poll
+    mov dword [xhci_cc], 0xFFFFFFFF
+    mov dword [xhci_slot], 0
+.done:
+    popad
+    ret
+
+xhci_address_device:
+    pushad
+    mov eax, [xhci_slot]
+    test eax, eax
+    jz .fail
+    ; DCBAAP[slot] -> device context
+    mov ecx, eax
+    shl ecx, 3
+    add ecx, DCBAAP_ADDR
+    mov dword [ecx], DEV_CTX
+    mov dword [ecx + 4], 0
+    ; zero device + input contexts and EP0 ring
+    mov edi, DEV_CTX
+    mov ecx, (1024 + 1024 + 256) / 4
+    xor eax, eax
+    rep stosd
+    ; input context control: A0=1 (slot), A1=1 (EP0)
+    mov dword [INPUT_CTX], 0
+    mov dword [INPUT_CTX + 4], 3
+    ; input slot context (offset 32): 1 context entry
+    mov dword [INPUT_CTX + 32], 1 << 27
+    ; input EP0 context (offset 64): control, 64-byte packets, ring base|CCS
+    mov dword [INPUT_CTX + 64 + 4], (4 << 3) | (64 << 16)
+    mov dword [INPUT_CTX + 64 + 8], EP0_RING | 1
+    ; EP0 ring link TRB back to start with TC
+    mov dword [EP0_RING + 15 * 16], EP0_RING
+    mov dword [EP0_RING + 15 * 16 + 8], 0
+    mov dword [EP0_RING + 15 * 16 + 12], (6 << 10) | 1 | (1 << 1)
+    ; Address Device command (type 17)
+    mov dword [CRCR_ADDR], INPUT_CTX
+    mov dword [CRCR_ADDR + 4], 0
+    mov eax, [xhci_slot]
+    shl eax, 24
+    mov dword [CRCR_ADDR + 8], eax
+    mov dword [CRCR_ADDR + 12], (17 << 10) | 1
+    mov eax, [xhci_dboff]
+    xor ecx, ecx
+    call xhci_write32
+    ; poll event
+    mov edi, ERING_ADDR
+    mov ecx, 0x04000000
+.apoll:
+    mov eax, [edi + 12]
+    test eax, 1
+    jz .aagain
+    shr eax, 10
+    and eax, 0x3F
+    cmp eax, 33
+    jne .aagain
+    mov eax, [edi + 8]
+    shr eax, 24
+    mov [xhci_cc], eax
+    mov eax, [xhci_int0]
+    add eax, 0x18
+    mov ecx, ERING_ADDR | 8
+    call xhci_write32
+    jmp .adone
+.aagain:
+    loop .apoll
+    mov dword [xhci_cc], 0xFFFFFFFF
+.adone:
+    popad
+    ret
+.fail:
+    mov dword [xhci_cc], 0xFFFFFFFE
+    popad
+    ret
+
+xhci_get_desc:
+    pushad
+    ; clear descriptor buffer
+    mov edi, DESC_BUF
+    mov ecx, 32 / 4
+    xor eax, eax
+    rep stosd
+    ; SETUP TRB: GET_DESCRIPTOR(Device), 8 bytes immediate
+    mov dword [EP0_RING + 0], 0x01000680     ; 80 06 00 01 (GET_DESCRIPTOR Device)
+    mov dword [EP0_RING + 4], 0x00120000     ; wIndex=0, wLength=18
+    mov dword [EP0_RING + 8], 8              ; status: setup length 8
+    mov dword [EP0_RING + 12], (2 << 10) | (1 << 6) | 1
+    ; DATA TRB: IN, 18 bytes into DESC_BUF, IOC
+    mov dword [EP0_RING + 16], DESC_BUF
+    mov dword [EP0_RING + 20], 0
+    mov dword [EP0_RING + 24], 18
+    mov dword [EP0_RING + 28], (3 << 10) | (1 << 16) | (1 << 5) | 1
+    ; STATUS TRB: OUT
+    mov dword [EP0_RING + 32], 0
+    mov dword [EP0_RING + 36], 0
+    mov dword [EP0_RING + 40], 0
+    mov dword [EP0_RING + 44], (4 << 10) | 1
+    ; ring EP0 doorbell for slot 1
+    mov eax, [xhci_dboff]
+    add eax, 4                     ; slot 1 doorbell
+    mov ecx, 1                     ; xHCI endpoint ID 1 = EP0
+    call xhci_write32
+    ; poll for Transfer Event (type 32)
+    mov edi, ERING_ADDR
+    mov ecx, 0x04000000
+.gdpoll:
+    mov eax, [edi + 12]
+    test eax, 1
+    jz .gdagain
+    shr eax, 10
+    and eax, 0x3F
+    cmp eax, 32
+    jne .gdagain
+    mov eax, [edi + 8]
+    shr eax, 24
+    mov [xhci_cc], eax
+    mov eax, [xhci_int0]
+    add eax, 0x18
+    mov ecx, ERING_ADDR | 8
+    call xhci_write32
+    jmp .gddone
+.gdagain:
+    loop .gdpoll
+    mov dword [xhci_cc], 0xFFFFFFFF
+.gddone:
+    popad
+    ret
+
+xhci_slot      dd 0
+xhci_cc        dd 0
 xhci_cfg_addr dd 0
 xhci_mmio     dd 0
 xhci_caps     dd 0
