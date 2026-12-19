@@ -47,12 +47,15 @@ keyboard_handler:
 .mapped:
     test al, al
     jz .eoi
+    ; 256-byte ring buffer: counters grow forever, index wraps.
     mov ebx, [key_pos]
-    cmp ebx, 255
-    jae .eoi
+    sub ebx, [key_read_pos]
+    cmp ebx, 256
+    jae .eoi                       ; full: drop key
+    mov ebx, [key_pos]
+    and ebx, 255
     mov [key_buffer + ebx], al
-    inc ebx
-    mov [key_pos], ebx
+    inc dword [key_pos]
 .eoi:
     mov al, 0x20
     out 0x20, al
@@ -88,6 +91,7 @@ key_available:
 key_get:
     ; AL = next buffered key
     mov ebx, [key_read_pos]
+    and ebx, 255
     mov al, [key_buffer + ebx]
     inc dword [key_read_pos]
     ret

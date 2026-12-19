@@ -39,9 +39,9 @@ def symbol_offsets():
 
 
 class Monitor:
-    def __init__(self, port):
+    def __init__(self, port, timeout=0.6):
         self.s = socket.create_connection(("127.0.0.1", port), timeout=2)
-        self.s.settimeout(0.6)
+        self.s.settimeout(timeout)
         self.drain()
 
     def drain(self):

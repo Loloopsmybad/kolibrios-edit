@@ -8,7 +8,8 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SUITES = ("selftest.py", "selftest_mouse.py", "selftest_overlap.py")
+SUITES = ("selftest.py", "selftest_mouse.py", "selftest_overlap.py",
+          "selftest_scroll.py", "selftest_keyring.py")
 
 
 def main():
@@ -17,6 +18,8 @@ def main():
         print("\n" + "=" * 64)
         print("RUNNING " + suite)
         print("=" * 64)
+        subprocess.call(["taskkill", "/F", "/IM", "qemu-system-x86_64.exe"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         code = subprocess.call([sys.executable, os.path.join(HERE, suite)])
         results.append((suite, code == 0))
         # Each suite kills its own QEMU instance; make sure none linger.

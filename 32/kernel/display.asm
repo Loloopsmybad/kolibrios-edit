@@ -9,9 +9,9 @@ CHAR_W   equ 8
 CHAR_H   equ 16
 TEXT_COLS equ 80
 TEXT_ROWS equ 25
-SB_BASE  equ 0xB0000     ; unused VGA text VRAM in LFB mode
+SB_BASE  equ 0x20000     ; ordinary RAM (VGA 0xB0000 is unmapped in LFB mode)
 SB_LINES equ 256
-VIEW_BUF equ 0xB5000     ; 80x25 snapshot of the visible scrollback window
+VIEW_BUF equ 0x25000     ; 80x25 snapshot of the visible scrollback window
 
 display_init:
     pushad
@@ -239,8 +239,10 @@ display_render_view:
     mov [g_x], eax
     mov dword [g_y], 0
     xor ebx, ebx
+    push esi                       ; keep the string pointer across the fill
     mov esi, [bg]
     call display_fill_rect_small
+    pop esi
     mov al, [tmp_ch]
     mov ecx, [g_x]
     xor edx, edx
@@ -330,7 +332,11 @@ display_putc:
 .newline:
     inc dword [text_row]
     mov dword [text_col], 0
-    jmp .check
+    mov eax, [text_row]
+    cmp eax, TEXT_ROWS
+    jb .done
+    call display_scroll            ; scroll on newline at the bottom row
+    jmp .done
 .backspace:
     ; text_col includes the prompt; erase at prompt_len + input_len - 1.
     mov eax, 6                      ; length of "DC32> "

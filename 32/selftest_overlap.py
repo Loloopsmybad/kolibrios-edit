@@ -41,7 +41,7 @@ def cell_pixels(mon, fb, pitch, col, row=0):
     rows = []
     for y in range(CHAR_H):
         addr = fb + (row * CHAR_H + y) * pitch + col * CHAR_W * 4
-        rows.append(xp(mon, addr, CHAR_W * 4, 0.4))
+        rows.append(xp(mon, addr, CHAR_W * 4, 0.12))
     return rows
 
 
@@ -80,7 +80,7 @@ def main():
     mon = None
     try:
         time.sleep(BOOT_WAIT)
-        mon = Monitor(MON_PORT)
+        mon = Monitor(MON_PORT, timeout=0.25)
         mon.cmd("sendkey shift", 0.3)          # QEMU drops the first key
 
         # Clear the screen, then render 'ab', erase both, render 'xy'.
@@ -96,21 +96,25 @@ def main():
             mon.cmd("sendkey " + ch, 0.5)
 
         # The shadow buffer must hold exactly 'xy' at row 0, cols 0-1.
-        buf = xp(mon, TEXT_BUF, 80, 0.8)
+        buf = xp(mon, TEXT_BUF, 80, 0.3)
         text = "".join(chr(c) if 32 <= c < 127 else " " for c in buf)
-        check("text buffer has no stale chars", text[:4] == "xy  ", repr(text[:12]))
+        base = text.find("xy")       # prompt may precede the typed text
+        check("text buffer has no stale chars", base >= 0 and text[base:base + 4] == "xy  ",
+              repr(text[:12]))
+        if base < 0:
+            base = 0
 
         fb = dword(mon, GFX_INFO)
         pitch = word(mon, GFX_INFO + 4)
         check("framebuffer ready", fb == 0xFD000000 and pitch == 3200,
               "fb=0x%X pitch=%d" % (fb, pitch))
 
-        check_cell("cell 0 renders 'x' with no overlap",
-                   cell_pixels(mon, fb, pitch, 0), "x", font, results)
-        check_cell("cell 1 renders 'y' with no overlap",
-                   cell_pixels(mon, fb, pitch, 1), "y", font, results)
-        check_cell("cell 2 fully clear (no bleed)",
-                   cell_pixels(mon, fb, pitch, 2), None, font, results)
+        check_cell("cell renders 'x' with no overlap",
+                   cell_pixels(mon, fb, pitch, base), "x", font, results)
+        check_cell("cell renders 'y' with no overlap",
+                   cell_pixels(mon, fb, pitch, base + 1), "y", font, results)
+        check_cell("cell after text fully clear (no bleed)",
+                   cell_pixels(mon, fb, pitch, base + 2), None, font, results)
 
         # Dense glyphs: render 8 'W's, erase 4, render 'abcd' over them.
         for _ in range(8):
@@ -120,12 +124,12 @@ def main():
         for ch in "abcd":
             mon.cmd("sendkey " + ch, 0.45)
 
-        buf = xp(mon, TEXT_BUF, 80, 0.8)
+        buf = xp(mon, TEXT_BUF, 80, 0.3)
         text = "".join(chr(c) if 32 <= c < 127 else " " for c in buf)
-        check("dense overwrite shadow clean", text[:10] == "xywwwwabcd", repr(text[:12]))
-        for col, ch in enumerate("xywwwwabcd"):
-            check_cell("cell %d renders '%s' after overwrite" % (col, ch),
-                       cell_pixels(mon, fb, pitch, col), ch, font, results)
+        check("dense overwrite shadow clean", text[base:base + 10] == "xywwwwabcd", repr(text[:20]))
+        for i, ch in enumerate("xywwwwabcd"):
+            check_cell("cell %d renders '%s' after overwrite" % (base + i, ch),
+                       cell_pixels(mon, fb, pitch, base + i), ch, font, results)
 
     except Exception as exc:
         check("harness", False, repr(exc))

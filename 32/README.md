@@ -9,19 +9,36 @@ display driver.
 - Bootloader: INT 13h LBA read, GDT, VBE mode set (800x600 32bpp LFB),
   protected-mode entry
 - `kernel/display.asm` — our own VBE LFB graphics driver: putpixel,
-  glyph rendering with the embedded 8x16 VGA font, text cursor, scrolling,
-  hline/vline/rect, colour palette
+  glyph rendering with the embedded 8x16 VGA font, text cursor, automatic
+  scrolling, 256-line scrollback, hline/vline/rect, colour palette
 - `kernel/keyboard.asm` — native PS/2 keyboard via IRQ1 (IDT 0x21),
   scancode map, buffered line input, Backspace erases the cell
 - `kernel/mouse.asm` — native PS/2 mouse via IRQ12 (IDT 0x2C), packet sync,
   12x19 pixel arrow with exact save/restore (no trail)
 - PIC remapped (master 0x20, slave 0x28)
-- `kernel/shell.asm` — line editor + command table
+- `kernel/shell.asm` — line editor + command table; fresh prompt after each
+  command
+
+## Scrolling / scrollback
+
+When output reaches the bottom of the 80x25 text screen, the screen scrolls
+up by one line and the line that scrolls off is saved into a 256-line ring
+buffer at physical `0x20000` (ordinary RAM — `0xB0000` is unmapped once
+VBE LFB mode is active).
+
+- **Page Up** / **Page Down** browse the saved history. A `SCROLL` label
+  appears in the top-right corner while browsing.
+- Any other key returns to the live screen immediately.
+- The mouse arrow is hidden while browsing and restored on return.
+- The bootloader is copied from `0x7C00` to `0x0600` before loading the
+  56-sector kernel, so the kernel cannot overwrite code that is still
+  executing.
 
 ## Shell commands
 
 `help`, `clear`/`cls`, `echo <text>`, `ver`, `cpu`, `color XX`,
 `mouse on|off`, `pos`, `key`, `box`, `reboot`, `halt`/`exit`.
+`Page Up` / `Page Down` scroll through previous output.
 
 ## Important bug fixed
 
@@ -49,7 +66,7 @@ inspection.
 py 32\selftest_all.py
 ```
 
-This runs three suites (32 checks total):
+This runs five suites (48 checks total):
 
 - `32\selftest.py` - boot banner, prompt, typing, Backspace, `cls`, `help`,
   scrolling and kernel liveness (8 checks).
@@ -60,6 +77,11 @@ This runs three suites (32 checks total):
   then compares **every pixel** of each 8x16 cell against the embedded font
   bitmap, including a dense overwrite sequence (16 checks). This catches
   stale/overlapping glyphs that are invisible in a text-buffer dump.
+- `32\selftest_scroll.py` - fills the screen past 25 lines, verifies the
+  scrolled-off lines were saved, and checks that PageUp/PageDown show the
+  exact history window and that typing returns to the live screen (12 checks).
+- `32\selftest_keyring.py` - sends 270 keys to prove the keyboard ring buffer
+  keeps working past its 256-byte size, then runs a command (4 checks).
 
 Every suite must report all checks passed and the runner must exit 0.
 `32\selftest_common.py` strips QEMU's echoed command text and ANSI escapes
@@ -73,6 +95,15 @@ Note for changes to the display driver: the cell-clear routine must reset
 its X counter on every new row. Without `mov eax,[r_x0] / mov [r_x],eax`
 in the row loop it clears a diagonal staircase instead of an 8x16 cell,
 leaving old glyph pixels behind (visible as overlapping text).
+
+Other bugs caught by these tests:
+- Newline must check for the bottom row; otherwise `text_row` grows past
+  `text_buf` and corrupts kernel memory (QEMU crash after ~25 short lines).
+- The keyboard buffer is a 256-byte **ring** — monotonic `key_pos`/
+  `key_read_pos` counters with `and 255` for the index. Previously the
+  handler stopped accepting keys after 256 of them.
+- `0xB0000` is unmapped once VBE LFB mode is active, so the scrollback ring
+  lives at `0x20000` in ordinary RAM.
 
 ## Build / run
 
