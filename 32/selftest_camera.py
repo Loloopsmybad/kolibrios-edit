@@ -80,8 +80,8 @@ def main():
 
         mon.cmd("sendkey q", 0.7)
         check("q returns to desktop", xp(mon, DESK_MODE, 1, 0.4)[0] == 1)
-        mon.cmd("sendkey q", 0.7)
-        check("q exits desktop", xp(mon, DESKTOP_ACTIVE, 1, 0.4)[0] == 0)
+        mon.cmd("sendkey esc", 0.7)
+        check("Esc exits desktop", xp(mon, DESKTOP_ACTIVE, 1, 0.4)[0] == 0)
         check("kernel alive", True)
 
     except Exception as exc:

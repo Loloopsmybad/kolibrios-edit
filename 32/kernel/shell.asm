@@ -491,7 +491,7 @@ help_text:
     db "  key         last raw scancode", 0x0A
     db "  box         display-driver rectangle demo", 0x0A
     db "  sysdemo     KolibriOS-style INT 0x40 demo", 0x0A
-    db "  desktop     graphical desktop (q to exit)", 0x0A
+    db "  desktop     graphical desktop (q/Esc to exit)", 0x0A
     db "  reboot      restart via keyboard controller", 0x0A
     db "  halt/exit   stop the CPU", 0x0A, 0
 

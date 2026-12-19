@@ -313,11 +313,19 @@ desktop_key:
     call camera_key
     test al, al
     jz .cam_done
+    cmp al, 2
+    jne .cam_back
+    call camera_close
+    call desktop_exit
+    jmp .cam_done
+.cam_back:
     call camera_close
 .cam_done:
     xor al, al
     ret
 .not_cam_key:
+    cmp al, 0x1B                  ; Escape => leave desktop
+    je .quit
     cmp al, 'q'
     je .quit
     cmp al, '1'

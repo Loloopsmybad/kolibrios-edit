@@ -239,6 +239,8 @@ camera_key:
     je .snap
     cmp al, 'q'
     je .quit
+    cmp al, 0x1B                  ; Escape => leave camera AND desktop
+    je .quitall
     xor al, al
     ret
 .run:
@@ -263,6 +265,9 @@ camera_key:
     ret
 .quit:
     mov al, 1
+    ret
+.quitall:
+    mov al, 2
     ret
 
 camera_mouse:
