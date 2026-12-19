@@ -188,7 +188,7 @@ usb_init_xhci:
     call xhci_write32
     mov eax, [xhci_int0]
     add eax, 0x10
-    mov ecx, ERST_ADDR | 8           ; ERST PCS = 1
+    mov ecx, ERST_ADDR               ; QEMU sets event-ring cycle itself
     call xhci_write32
     mov eax, [xhci_int0]
     add eax, 0x14
@@ -251,6 +251,14 @@ xhci_wait_event:
     shr eax, 24
     and eax, 0xFF
     mov [xhci_evt_slot], eax
+    ; clear the consumed event so later scans cannot see it again
+    push eax
+    mov eax, 0
+    mov [edi], eax
+    mov [edi + 4], eax
+    mov [edi + 8], eax
+    mov dword [edi + 12], 0
+    pop eax
     lea ecx, [edi + 16]
     or ecx, 8                      ; EHB
     mov eax, [xhci_int0]
@@ -269,6 +277,7 @@ xhci_wait_event:
     xor eax, eax
     ret
 
+xhci_cmd_next dd CRCR_ADDR + 16
 xhci_want     dd 0
 xhci_evt_slot dd 0
 xhci_retry    dd 0
@@ -281,6 +290,7 @@ xhci_enable_slot:
     xor eax, eax
     rep stosd
     mov dword [CRCR_ADDR + 12], (9 << 10) | 1
+    mov dword [xhci_cmd_next], CRCR_ADDR + 16
     ; ring doorbell for target 0 (command ring)
     mov eax, [xhci_dboff]
     xor ecx, ecx
@@ -314,20 +324,28 @@ xhci_address_device:
     mov dword [INPUT_CTX + 4], 3
     ; input slot context (offset 32): 1 context entry
     mov dword [INPUT_CTX + 32], 1 << 27
-    ; input EP0 context (offset 64): control, 64-byte packets, ring base|CCS
+    mov dword [INPUT_CTX + 36], 1 << 16    ; port number 1
+    ; spec layout: slot context at +8, EP0 context at +40
+    mov dword [INPUT_CTX + 8], 1 << 27
+    mov dword [INPUT_CTX + 12], 1 << 16
+    mov dword [INPUT_CTX + 40 + 4], (4 << 3) | (64 << 16)
+    mov dword [INPUT_CTX + 40 + 8], EP0_RING | 1
+    ; QEMU master layout: EP0 context at +64
     mov dword [INPUT_CTX + 64 + 4], (4 << 3) | (64 << 16)
     mov dword [INPUT_CTX + 64 + 8], EP0_RING | 1
     ; EP0 ring link TRB back to start with TC
     mov dword [EP0_RING + 15 * 16], EP0_RING
     mov dword [EP0_RING + 15 * 16 + 8], 0
     mov dword [EP0_RING + 15 * 16 + 12], (6 << 10) | 1 | (1 << 1)
-    ; Address Device command (type 17)
-    mov dword [CRCR_ADDR], INPUT_CTX
-    mov dword [CRCR_ADDR + 4], 0
+    ; Address Device command (type 17) at the next free TRB
+    mov edi, [xhci_cmd_next]
+    mov dword [edi], INPUT_CTX
+    mov dword [edi + 4], 0
     mov eax, [xhci_slot]
     shl eax, 24
-    mov dword [CRCR_ADDR + 8], eax
-    mov dword [CRCR_ADDR + 12], (17 << 10) | 1
+    mov dword [edi + 8], eax
+    mov dword [edi + 12], (17 << 10) | 1
+    add dword [xhci_cmd_next], 16
     mov eax, [xhci_dboff]
     xor ecx, ecx
     call xhci_write32

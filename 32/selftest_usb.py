@@ -3,7 +3,7 @@ import os
 import subprocess
 import time
 
-from selftest_common import Monitor, symbol_offsets, xp
+from selftest_common import Monitor, dword, symbol_offsets, xp
 
 QEMU = r"C:\Program Files\qemu\qemu-system-x86_64.exe"
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -12,7 +12,8 @@ MON_PORT = 4812
 VNC_PORT = 6012
 BOOT_WAIT = 8
 
-TEXT_BUF = symbol_offsets()["text_buf"]
+SYM = symbol_offsets()
+TEXT_BUF = SYM["text_buf"]
 
 
 def main():
