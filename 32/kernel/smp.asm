@@ -16,7 +16,7 @@ smp_start:
     rdmsr
     or eax, 0x00000800             ; APIC enable
     wrmsr
-    mov dx, 0x03F8
+    mov dword [LAPIC_BASE + 0xF0], 0x000001FF  ; enable APIC (SPIV)
     ; GDTR pointer, then AP GDT: null, flat code, flat data
     mov dword [AP_GDT_PTR], 0x00000017
     mov dword [AP_GDT_PTR + 4], AP_GDT
