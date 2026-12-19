@@ -520,6 +520,25 @@ shell_usbcfg:
     popad
     ret
 
+shell_uvcon:
+    pushad
+    call uvc_stream_on
+    mov esi, uvc_on_label
+    call display_puts
+    mov eax, [uvc_probe_cc]
+    call display_put_hex8
+    mov al, '/'
+    call display_putc
+    mov eax, [uvc_commit_cc]
+    call display_put_hex8
+    mov al, '/'
+    call display_putc
+    mov eax, [uvc_iface_cc]
+    call display_put_hex8
+    call display_newline
+    popad
+    ret
+
 shell_smpinfo:
     pushad
     mov esi, smp_label
@@ -580,6 +599,7 @@ name_usbslot db "usbslot", 0
 name_usbaddr db "usbaddr", 0
 name_usbdev db "usbdev", 0
 name_usbcfg db "usbcfg", 0
+name_uvcon db "uvcon", 0
 name_reboot db "reboot", 0
 name_halt   db "halt", 0
 name_exit   db "exit", 0
@@ -605,6 +625,7 @@ cmd_table:
     dd name_usbaddr, shell_usbaddr
     dd name_usbdev, shell_usbdev
     dd name_usbcfg, shell_usbcfg
+    dd name_uvcon, shell_uvcon
     dd name_reboot, shell_reboot
     dd name_halt,   shell_halt
     dd name_exit,   shell_halt
@@ -641,6 +662,7 @@ usb_addr_label   db "  ADDR CC=", 0
 usb_desc_label   db "  DESC CC=", 0
 usb_cfg_label    db "  CFG CC=", 0
 usb_uvc_label    db " UVC=", 0
+uvc_on_label     db "  UVC ON probe/commit/iface=", 0
 usb_vid_label    db " VID=", 0
 help_text:
     db "  help        show this list", 0x0A
@@ -662,6 +684,7 @@ help_text:
     db "  usbaddr     address the USB device", 0x0A
     db "  usbdev      read device descriptor", 0x0A
     db "  usbcfg      read config, count UVC interfaces", 0x0A
+    db "  uvcon       UVC probe/commit + stream on", 0x0A
     db "  reboot      restart via keyboard controller", 0x0A
     db "  halt/exit   stop the CPU", 0x0A, 0
 

@@ -15,6 +15,7 @@ INPUT_CTX   equ 0x40400           ; 1024-byte input context
 EP0_RING    equ 0x40800           ; 16 TRBs, link at end
 DESC_BUF    equ 0x42000
 CFG_BUF     equ 0x43000
+UVC_BUF     equ 0x44000
 
 pci_cfg_read:
     ; EAX = config address, ECX = offset -> EAX = data
@@ -424,8 +425,8 @@ xhci_get_config:
     rep stosd
     ; SETUP: GET_DESCRIPTOR(Configuration), index 0, length 255
     mov edi, [xhci_ep0_next]
-    mov dword [edi], 0x01000680
-    mov dword [edi + 4], 0x00FF0200
+    mov dword [edi], 0x02000680          ; GET_DESCRIPTOR(Configuration)
+    mov dword [edi + 4], 0x00FF0000      ; wIndex=0, wLength=255
     mov dword [edi + 8], 8
     mov dword [edi + 12], (2 << 10) | (1 << 6) | 1
     mov dword [edi + 16], CFG_BUF
@@ -447,31 +448,125 @@ xhci_get_config:
     popad
     ret
 
+; generalized control transfer; parameters in ctl_* variables
+xhci_control:
+    pushad
+    mov edi, [xhci_ep0_next]
+    ; SETUP TRB with 8 bytes immediate data
+    mov eax, [ctl_packet]
+    mov [edi], eax
+    mov eax, [ctl_packet + 4]
+    mov [edi + 4], eax
+    mov eax, [ctl_len]
+    mov [edi + 8], eax
+    mov dword [edi + 12], (2 << 10) | (1 << 6) | 1
+    add edi, 16
+    cmp dword [ctl_len], 0
+    je .no_data
+    mov eax, [ctl_buf]
+    mov [edi], eax
+    mov dword [edi + 4], 0
+    mov eax, [ctl_len]
+    mov [edi + 8], eax
+    mov ecx, (3 << 10) | (1 << 5) | 1
+    cmp dword [ctl_dir], 0
+    je .data_dir
+    or ecx, 1 << 16
+.data_dir:
+    mov [edi + 12], ecx
+    add edi, 16
+.no_data:
+    ; STATUS TRB: OUT for IN transfers, IN for OUT transfers
+    mov dword [edi], 0
+    mov dword [edi + 4], 0
+    mov dword [edi + 8], 0
+    mov ecx, (4 << 10) | 1
+    cmp dword [ctl_dir], 0
+    je .status_dir
+    or ecx, 1 << 16
+.status_dir:
+    mov [edi + 12], ecx
+    add edi, 16
+    mov [xhci_ep0_next], edi
+    mov eax, [xhci_dboff]
+    add eax, 4
+    mov ecx, 1
+    call xhci_write32
+    mov ecx, 32
+    call xhci_wait_event
+    popad
+    ret
+
+ctl_packet dd 0, 0
+ctl_buf    dd 0
+ctl_len    dd 0
+ctl_dir    dd 0
+
+; UVC probe + commit + SET_INTERFACE(alt 1) on VideoStreaming interface
+uvc_stream_on:
+    pushad
+    mov edi, UVC_BUF
+    mov ecx, 32 / 4
+    xor eax, eax
+    rep stosd
+    mov byte [UVC_BUF + 2], 1         ; bFormatIndex
+    mov byte [UVC_BUF + 3], 1         ; bFrameIndex
+    mov dword [UVC_BUF + 4], 333333   ; dwFrameInterval ~30fps
+    mov dword [UVC_BUF + 18], 614400  ; dwMaxVideoFrameSize
+    mov dword [UVC_BUF + 22], 3072    ; dwMaxPayloadTransferSize
+    ; SET_CUR(Probe) on interface 1, 26-byte UVC 1.1 payload
+    mov dword [ctl_packet], 0x01010021
+    mov dword [ctl_packet + 4], 0x001A0001   ; wIndex=1 (VS interface), len=26
+    mov dword [ctl_buf], UVC_BUF
+    mov dword [ctl_len], 26
+    mov dword [ctl_dir], 0
+    call xhci_control
+    mov eax, [xhci_cc]
+    mov [uvc_probe_cc], eax
+    mov ecx, 0x00020000
+.uvc_delay:
+    in al, 0x80
+    loop .uvc_delay
+    ; SET_CUR(Commit)
+    mov dword [ctl_packet], 0x02010021
+    call xhci_control
+    mov eax, [xhci_cc]
+    mov [uvc_commit_cc], eax
+    ; SET_INTERFACE(1) starts streaming (camera LED should light)
+    mov dword [ctl_packet], 0x01000B01
+    mov dword [ctl_packet + 4], 0x00000001   ; wIndex=1, wLength=0
+    mov dword [ctl_len], 0
+    call xhci_control
+    mov eax, [xhci_cc]
+    mov [uvc_iface_cc], eax
+    popad
+    ret
+
+uvc_probe_cc  dd 0
+uvc_commit_cc dd 0
+uvc_iface_cc  dd 0
+
 ; count UVC interfaces in the configuration descriptor
 ; returns EAX = number of interfaces with class 0x0E
 xhci_count_uvc:
     pushad
     xor ebx, ebx
-    mov esi, CFG_BUF
-    mov ecx, [CFG_BUF + 2]         ; wTotalLength
-    and ecx, 0xFFFF
+    mov edi, CFG_BUF
+    movzx ecx, word [CFG_BUF + 2]  ; wTotalLength
     cmp ecx, 9
     jb .done
     add ecx, CFG_BUF
 .scan:
-    cmp esi, ecx
+    cmp edi, ecx
     jae .done
-    mov al, [esi + 1]              ; descriptor type
-    cmp al, 4                      ; interface descriptor
-    jne .next
-    cmp byte [esi + 5], 0x0E       ; CC_VIDEO
-    jne .next
+    cmp byte [edi + 1], 4          ; interface descriptor
+    jne .advance
+    cmp byte [edi + 5], 0x0E       ; CC_VIDEO
+    jne .advance
     inc ebx
-.next:
-    movzx eax, byte [esi]
-    test al, al
-    jz .done
-    add esi, eax
+.advance:
+    movzx eax, byte [edi]          ; bLength
+    add edi, eax
     jmp .scan
 .done:
     mov [uvc_count], ebx
