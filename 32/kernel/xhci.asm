@@ -73,6 +73,9 @@ xhci_write32:
 
 usb_init_xhci:
     pushad
+    call pci_scan_xhci
+    cmp dword [xhci_found], 0
+    je .fail
     call xhci_addr
     mov [xhci_cfg_addr], eax
 
@@ -91,7 +94,10 @@ usb_init_xhci:
     mov ecx, 0x10
     call pci_cfg_read
     cmp eax, 0xFFFFFFFF
-    jne .bar_set
+    je .bar_assign
+    test eax, eax
+    jnz .bar_set
+.bar_assign:
     mov esi, XHCI_MMIO
     mov eax, [xhci_cfg_addr]
     mov ecx, 0x10
@@ -153,11 +159,14 @@ usb_init_xhci:
     mov ecx, eax
     mov eax, [xhci_op]
     call xhci_write32
+    mov ecx, 0x02000000
 .reset_wait:
     mov eax, [xhci_op]
     call xhci_read32
     test eax, 0x00000002
-    jnz .reset_wait
+    jz .reset_done
+    loop .reset_wait
+.reset_done:
 
     ; DCBAAP (64-bit)
     mov eax, [xhci_op]
@@ -211,12 +220,15 @@ usb_init_xhci:
     mov ecx, eax
     mov eax, [xhci_op]
     call xhci_write32
+    mov ecx, 0x02000000
 .run_wait:
     mov eax, [xhci_op]
     add eax, 4
     call xhci_read32
     test eax, 0x00000001           ; HCHALTED
-    jnz .run_wait
+    jz .run_done
+    loop .run_wait
+.run_done:
 
     mov dword [xhci_ready], 1
     jmp .done
@@ -233,7 +245,7 @@ xhci_wait_event:
     mov [xhci_want], ecx
     mov dword [xhci_cc], 0xFFFFFFFF
     mov dword [xhci_evt_slot], 0
-    mov dword [xhci_retry], 16
+    mov dword [xhci_ev_retry], 16
 .outer:
     mov edx, 256
     mov edi, ERING_ADDR
@@ -272,7 +284,7 @@ xhci_wait_event:
     add edi, 16
     dec edx
     jnz .scan
-    dec dword [xhci_retry]
+    dec dword [xhci_ev_retry]
     jnz .outer
     popad
     xor eax, eax
@@ -338,14 +350,16 @@ xhci_address_device:
     mov dword [EP0_RING + 15 * 16], EP0_RING
     mov dword [EP0_RING + 15 * 16 + 8], 0
     mov dword [EP0_RING + 15 * 16 + 12], (6 << 10) | 1 | (1 << 1)
-    ; Address Device command (type 17) at the next free TRB
+    mov dword [xhci_retry], 8
+.address_try:
+    ; Address Device command (type 11) at the next free TRB
     mov edi, [xhci_cmd_next]
     mov dword [edi], INPUT_CTX
     mov dword [edi + 4], 0
     mov dword [edi + 8], 0
     mov eax, [xhci_slot]
     shl eax, 24
-    or eax, (11 << 10) | 1                 ; slot ID in control dword
+    or eax, (11 << 10) | 1 | (1 << 9)      ; BSR: skip SET_ADDRESS
     mov dword [edi + 12], eax              ; CR_ADDRESS_DEVICE
     add dword [xhci_cmd_next], 16
     mov eax, [xhci_dboff]
@@ -353,6 +367,14 @@ xhci_address_device:
     call xhci_write32
     mov ecx, 33
     call xhci_wait_event
+    cmp dword [xhci_cc], 1
+    je .adone
+    mov ecx, 0x00010000                    ; short delay between retries
+.delay:
+    in al, 0x80
+    loop .delay
+    dec dword [xhci_retry]
+    jnz .address_try
 .adone:
     popad
     ret
@@ -458,6 +480,7 @@ xhci_count_uvc:
     ret
 
 uvc_count      dd 0
+xhci_ev_retry  dd 0
 xhci_ep0_next  dd EP0_RING + 48
 xhci_slot      dd 0
 xhci_cc        dd 0
