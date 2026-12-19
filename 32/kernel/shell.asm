@@ -400,6 +400,41 @@ shell_desktop:
     popad
     ret
 
+shell_usbinfo:
+    pushad
+    call pci_scan_xhci
+    cmp dword [xhci_found], 0
+    je .none
+    mov esi, usb_label
+    call display_puts
+    mov eax, [xhci_bus]
+    call display_put_hex8
+    mov al, ':'
+    call display_putc
+    mov eax, [xhci_dev]
+    call display_put_hex8
+    mov al, ':'
+    call display_putc
+    mov eax, [xhci_fn]
+    call display_put_hex8
+    mov esi, usb_bar_label
+    call display_puts
+    mov eax, [xhci_bar]
+    shr eax, 16
+    call display_put_hex16
+    mov eax, [xhci_bar]
+    and eax, 0xFFFF
+    call display_put_hex16
+    call display_newline
+    jmp .done
+.none:
+    mov esi, usb_none
+    call display_puts
+    call display_newline
+.done:
+    popad
+    ret
+
 shell_reboot:
     mov al, 0xFE
     mov dx, 0x64
@@ -439,6 +474,7 @@ name_key    db "key", 0
 name_box    db "box", 0
 name_sysdemo db "sysdemo", 0
 name_desktop db "desktop", 0
+name_usbinfo db "usbinfo", 0
 name_reboot db "reboot", 0
 name_halt   db "halt", 0
 name_exit   db "exit", 0
@@ -457,6 +493,7 @@ cmd_table:
     dd name_box,    shell_box
     dd name_sysdemo, shell_sysdemo
     dd name_desktop, shell_desktop
+    dd name_usbinfo, shell_usbinfo
     dd name_reboot, shell_reboot
     dd name_halt,   shell_halt
     dd name_exit,   shell_halt
@@ -479,6 +516,9 @@ sys_screen_label db "  SYS screen=", 0
 sys_mouse_label  db "  SYS mouse=", 0
 sys_ok           db "  SYS OK (INT 0x40 pixel)", 0
 sys_demo_val     dd 0
+usb_label        db "  XHCI:", 0
+usb_bar_label    db " BAR=0x", 0
+usb_none         db "  No xHCI controller", 0
 help_text:
     db "  help        show this list", 0x0A
     db "  clear/cls   clear the screen", 0x0A
@@ -492,6 +532,7 @@ help_text:
     db "  box         display-driver rectangle demo", 0x0A
     db "  sysdemo     KolibriOS-style INT 0x40 demo", 0x0A
     db "  desktop     graphical desktop (q/Esc to exit)", 0x0A
+    db "  usbinfo     scan PCI for xHCI USB controller", 0x0A
     db "  reboot      restart via keyboard controller", 0x0A
     db "  halt/exit   stop the CPU", 0x0A, 0
 

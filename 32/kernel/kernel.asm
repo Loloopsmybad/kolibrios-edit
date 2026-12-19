@@ -8,6 +8,7 @@ jmp kernel_main
 
 %include "display.asm"
 %include "timer.asm"
+%include "pci.asm"
 %include "keyboard.asm"
 %include "mouse.asm"
 %include "syscall.asm"
