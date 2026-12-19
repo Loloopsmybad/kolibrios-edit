@@ -10,7 +10,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUITES = ("selftest.py", "selftest_mouse.py", "selftest_overlap.py",
           "selftest_scroll.py", "selftest_scroll_edge.py",
-          "selftest_keyring.py", "selftest_syscall.py")
+          "selftest_keyring.py", "selftest_syscall.py", "selftest_desktop.py")
 
 
 def main():

@@ -6,6 +6,10 @@ shell_run:
 .loop:
     cli
     call mouse_task
+    cmp byte [desktop_active], 0
+    je .no_desktop
+    call desktop_mouse
+.no_desktop:
     sti
     call key_available
     jnz .have_key
@@ -13,6 +17,16 @@ shell_run:
     jmp .loop
 .have_key:
     call key_get
+    cmp byte [desktop_active], 0
+    je .shell_key
+    call desktop_key
+    test al, al
+    jnz .leave_desktop
+    jmp .loop
+.leave_desktop:
+    call desktop_exit
+    jmp .loop
+.shell_key:
     cmp al, 0x11
     je .pageup
     cmp al, 0x12
@@ -371,6 +385,14 @@ shell_sysdemo:
     popad
     ret
 
+shell_desktop:
+    pushad
+    mov byte [desktop_active], 1
+    mov byte [desk_btn_old], 0
+    call desktop_draw
+    popad
+    ret
+
 shell_reboot:
     mov al, 0xFE
     mov dx, 0x64
@@ -409,6 +431,7 @@ name_pos    db "pos", 0
 name_key    db "key", 0
 name_box    db "box", 0
 name_sysdemo db "sysdemo", 0
+name_desktop db "desktop", 0
 name_reboot db "reboot", 0
 name_halt   db "halt", 0
 name_exit   db "exit", 0
@@ -426,6 +449,7 @@ cmd_table:
     dd name_key,    shell_key
     dd name_box,    shell_box
     dd name_sysdemo, shell_sysdemo
+    dd name_desktop, shell_desktop
     dd name_reboot, shell_reboot
     dd name_halt,   shell_halt
     dd name_exit,   shell_halt
@@ -460,6 +484,7 @@ help_text:
     db "  key         last raw scancode", 0x0A
     db "  box         display-driver rectangle demo", 0x0A
     db "  sysdemo     KolibriOS-style INT 0x40 demo", 0x0A
+    db "  desktop     graphical desktop (q to exit)", 0x0A
     db "  reboot      restart via keyboard controller", 0x0A
     db "  halt/exit   stop the CPU", 0x0A, 0
 

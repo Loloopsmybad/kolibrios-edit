@@ -10,6 +10,7 @@ jmp kernel_main
 %include "keyboard.asm"
 %include "mouse.asm"
 %include "syscall.asm"
+%include "desktop.asm"
 %include "shell.asm"
 
 kernel_main:

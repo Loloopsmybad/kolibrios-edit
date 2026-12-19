@@ -22,6 +22,9 @@ display driver.
   our drivers: fn 1 put pixel, 2 get key, 4 draw text, 5 delay, 13 draw rect,
   14 screen size, 37 mouse. Function number in EAX, EAX returns the result,
   all other registers preserved. `sysdemo` command exercises it.
+- `kernel/desktop.asm` — graphical desktop mode: wallpaper with stripes, top
+  panel, taskbar, three icons, and a window with a title bar. Click icons with
+  the mouse, `1`/`2`/`3` switch windows, `q` returns to the shell.
 
 ## Scrolling / scrollback
 
@@ -41,7 +44,7 @@ VBE LFB mode is active).
 ## Shell commands
 
 `help`, `clear`/`cls`, `echo <text>`, `ver`, `cpu`, `color XX`,
-`mouse on|off`, `pos`, `key`, `box`, `sysdemo`, `reboot`, `halt`/`exit`.
+`mouse on|off`, `pos`, `key`, `box`, `sysdemo`, `desktop`, `reboot`, `halt`/`exit`.
 `Page Up` / `Page Down` scroll through previous output.
 
 ## Important bug fixed
@@ -70,7 +73,7 @@ inspection.
 py 32\selftest_all.py
 ```
 
-This runs seven suites (58 checks total). The full run takes several
+This runs eight suites (67 checks total). The full run takes several
 minutes; each `32\selftest_*.py` can also be run on its own.
 
 - `32\selftest.py` - boot banner, prompt, typing, Backspace, `cls`, `help`,
@@ -92,6 +95,8 @@ minutes; each `32\selftest_*.py` can also be run on its own.
   the bottom row (6 checks).
 - `32\selftest_syscall.py` - runs `sysdemo` and verifies `INT 0x40` functions
   14 (screen size) and 1 (put pixel) through their visible effects (4 checks).
+- `32\selftest_desktop.py` - enters `desktop` mode and checks wallpaper, panel,
+  icon and window pixels, then verifies `q` restores the shell (9 checks).
 
 Every suite must report all checks passed and the runner must exit 0.
 `32\selftest_common.py` strips QEMU's echoed command text and ANSI escapes
