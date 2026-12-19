@@ -66,9 +66,13 @@ def main():
         check("device addressed", "ADDR CC=01" in text, repr(text[:700]))
         check("device descriptor read", "DESC CC=01" in text and "VID=" in text,
               repr(text[:900]))
-        print("DCBAAP[1]:", " ".join("%02X" % b for b in xp(mon, 0x30008, 8, 0.5)))
-        print("INPUT CTX:", " ".join("%02X" % b for b in xp(mon, 0x40400, 96, 0.6)))
-        print("CMD TRB1:", " ".join("%02X" % b for b in xp(mon, 0x31010, 16, 0.5)))
+        for ch in "usbcfg":
+            mon.cmd("sendkey " + ch, 0.4)
+        mon.cmd("sendkey ret", 1.2)
+        buf = xp(mon, TEXT_BUF, 2000, 1.4)
+        text = "".join(chr(c) if 32 <= c < 127 else " " for c in buf)
+        check("config descriptor read", "CFG CC=01" in text or "CFG CC=0D" in text,
+              repr(text[:1000]))
         check("kernel alive", True)
 
     except Exception as exc:

@@ -14,6 +14,7 @@ DEV_CTX     equ 0x40000           ; 1024-byte device context
 INPUT_CTX   equ 0x40400           ; 1024-byte input context
 EP0_RING    equ 0x40800           ; 16 TRBs, link at end
 DESC_BUF    equ 0x42000
+CFG_BUF     equ 0x43000
 
 pci_cfg_read:
     ; EAX = config address, ECX = offset -> EAX = data
@@ -393,6 +394,71 @@ xhci_get_desc:
     popad
     ret
 
+xhci_get_config:
+    pushad
+    mov edi, CFG_BUF
+    mov ecx, 512 / 4
+    xor eax, eax
+    rep stosd
+    ; SETUP: GET_DESCRIPTOR(Configuration), index 0, length 255
+    mov edi, [xhci_ep0_next]
+    mov dword [edi], 0x01000680
+    mov dword [edi + 4], 0x00FF0200
+    mov dword [edi + 8], 8
+    mov dword [edi + 12], (2 << 10) | (1 << 6) | 1
+    mov dword [edi + 16], CFG_BUF
+    mov dword [edi + 20], 0
+    mov dword [edi + 24], 255
+    mov dword [edi + 28], (3 << 10) | (1 << 16) | (1 << 5) | 1
+    mov dword [edi + 32], 0
+    mov dword [edi + 36], 0
+    mov dword [edi + 40], 0
+    mov dword [edi + 44], (4 << 10) | 1
+    add dword [xhci_ep0_next], 48
+    mov dword [xhci_ep0_next], EP0_RING + 48
+    mov eax, [xhci_dboff]
+    add eax, 4
+    mov ecx, 1
+    call xhci_write32
+    mov ecx, 32
+    call xhci_wait_event
+    popad
+    ret
+
+; count UVC interfaces in the configuration descriptor
+; returns EAX = number of interfaces with class 0x0E
+xhci_count_uvc:
+    pushad
+    xor ebx, ebx
+    mov esi, CFG_BUF
+    mov ecx, [CFG_BUF + 2]         ; wTotalLength
+    and ecx, 0xFFFF
+    cmp ecx, 9
+    jb .done
+    add ecx, CFG_BUF
+.scan:
+    cmp esi, ecx
+    jae .done
+    mov al, [esi + 1]              ; descriptor type
+    cmp al, 4                      ; interface descriptor
+    jne .next
+    cmp byte [esi + 5], 0x0E       ; CC_VIDEO
+    jne .next
+    inc ebx
+.next:
+    movzx eax, byte [esi]
+    test al, al
+    jz .done
+    add esi, eax
+    jmp .scan
+.done:
+    mov [uvc_count], ebx
+    popad
+    mov eax, [uvc_count]
+    ret
+
+uvc_count      dd 0
+xhci_ep0_next  dd EP0_RING + 48
 xhci_slot      dd 0
 xhci_cc        dd 0
 xhci_cfg_addr dd 0
