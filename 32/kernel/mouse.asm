@@ -57,7 +57,7 @@ mouse_install:
     call mouse_save_bg
     call mouse_draw_arrow
 
-    mov al, 0xF9                    ; restore master PIC mask
+    mov al, 0xF8                    ; restore master PIC mask (timer+keyboard)
     out 0x21, al
     popad
     ret

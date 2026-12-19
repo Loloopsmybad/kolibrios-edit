@@ -166,9 +166,18 @@ desktop_draw:
     mov ebx, 208
     mov esi, icon_cls
     call desktop_icon
+    mov eax, 16
+    mov ebx, 288
+    mov esi, icon_cam
+    call desktop_icon
     ; window
     cmp byte [desk_win], 0
     je .no_window
+    cmp byte [desk_mode], 4
+    jne .generic_window
+    call camera_draw
+    jmp .no_window
+.generic_window:
     mov eax, 220
     mov ebx, 80
     mov ecx, 380
@@ -235,6 +244,12 @@ desktop_draw:
 
 desktop_mouse:
     pushad
+    cmp byte [desk_mode], 4
+    jne .not_camera
+    call camera_mouse
+    test al, al
+    jnz .mouse_done
+.not_camera:
     mov al, [mouse_buttons]
     and al, 1
     cmp al, [desk_btn_old]
@@ -259,7 +274,7 @@ desktop_mouse:
 .not_close:
     cmp ebx, 48
     jb .mouse_done
-    cmp ebx, 248
+    cmp ebx, 328
     ja .mouse_done
     cmp eax, 16
     jb .mouse_done
@@ -272,13 +287,19 @@ desktop_mouse:
     mov ecx, 80
     div ecx
     inc eax
-    cmp eax, 3
+    cmp eax, 4
     ja .mouse_done
     mov [desk_mode], al
     mov byte [desk_win], 1
     cmp byte [desk_mode], 3
-    jne .mouse_redraw
+    jne .check_camera_icon
     mov byte [desk_win], 0
+    jmp .mouse_redraw
+.check_camera_icon:
+    cmp byte [desk_mode], 4
+    jne .mouse_redraw
+    call camera_open
+    jmp .mouse_done
 .mouse_redraw:
     call desktop_draw
 .mouse_done:
@@ -287,6 +308,16 @@ desktop_mouse:
 
 desktop_key:
     ; AL = key; returns AL=1 to exit desktop, 0 otherwise
+    cmp byte [desk_mode], 4
+    jne .not_cam_key
+    call camera_key
+    test al, al
+    jz .cam_done
+    call camera_close
+.cam_done:
+    xor al, al
+    ret
+.not_cam_key:
     cmp al, 'q'
     je .quit
     cmp al, '1'
@@ -295,6 +326,12 @@ desktop_key:
     je .two
     cmp al, '3'
     je .three
+    cmp al, '4'
+    je .four
+    xor al, al
+    ret
+.four:
+    call camera_open
     xor al, al
     ret
 .one:
@@ -353,6 +390,7 @@ desk_x         db "x", 0
 icon_sys       db "SYS", 0
 icon_txt       db "TXT", 0
 icon_cls       db "CLS", 0
+icon_cam       db "CAM", 0
 desk_line1     db "  KolibriOS-style GUI", 0
 desk_line2     db "  Our own renderer + drivers", 0
 desk_sys1      db "  800x600 32bpp VBE", 0

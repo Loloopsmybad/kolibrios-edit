@@ -7,10 +7,12 @@ org 0x1000
 jmp kernel_main
 
 %include "display.asm"
+%include "timer.asm"
 %include "keyboard.asm"
 %include "mouse.asm"
 %include "syscall.asm"
 %include "desktop.asm"
+%include "camera.asm"
 %include "shell.asm"
 
 kernel_main:
@@ -34,6 +36,7 @@ kernel_main:
     call setup_idt
     call setup_syscall
     call remap_pic
+    call timer_init
     call mouse_install
     sti
 
@@ -41,6 +44,14 @@ kernel_main:
 
 setup_idt:
     pushad
+
+    ; IRQ0 -> INT 0x20: PIT timer
+    mov eax, timer_handler
+    mov [idt + 0x20*8], ax
+    mov word [idt + 0x20*8 + 2], 0x08
+    mov byte [idt + 0x20*8 + 4], 0
+    mov byte [idt + 0x20*8 + 5], 0x8E
+    mov word [idt + 0x20*8 + 6], 0
 
     ; IRQ1 -> INT 0x21: keyboard
     mov eax, keyboard_handler
@@ -78,8 +89,8 @@ remap_pic:
     mov al, 0x01
     out 0x21, al
     out 0xA1, al
-    ; Unmask IRQ1 (keyboard), IRQ2 (cascade) and slave IRQ12 (mouse).
-    mov al, 0xF9
+    ; Unmask IRQ0 (timer), IRQ1 (keyboard), IRQ2 (cascade), slave IRQ12.
+    mov al, 0xF8
     out 0x21, al
     mov al, 0xEF
     out 0xA1, al

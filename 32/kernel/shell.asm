@@ -9,6 +9,13 @@ shell_run:
     cmp byte [desktop_active], 0
     je .no_desktop
     call desktop_mouse
+    cmp byte [desk_mode], 4
+    jne .no_anim
+    mov eax, [timer_ticks]
+    and eax, 7
+    jnz .no_anim
+    call camera_frame_tick
+.no_anim:
 .no_desktop:
     sti
     call key_available

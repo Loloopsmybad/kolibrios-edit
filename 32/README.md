@@ -23,8 +23,15 @@ display driver.
   14 screen size, 37 mouse. Function number in EAX, EAX returns the result,
   all other registers preserved. `sysdemo` command exercises it.
 - `kernel/desktop.asm` — graphical desktop mode: wallpaper with stripes, top
-  panel, taskbar, three icons, and a window with a title bar. Click icons with
-  the mouse, `1`/`2`/`3` switch windows, `q` returns to the shell.
+  panel, taskbar, four icons, and a window with a title bar. Click icons with
+  the mouse, `1`/`2`/`3` switch windows, `4` opens the Camera app, `q` returns
+  to the shell.
+- `kernel/camera.asm` — Camera desktop app: live animated video feed with a
+  software source (`camera_source_frame`), RUN/RES/BRT+/SNAP settings via
+  buttons or keys (`o`,`r`,`=`/`-`,`p`), and `q` back to desktop. A real USB
+  UVC capture driver can replace the source function later.
+- `kernel/timer.asm` — PIT IRQ0 at ~100 Hz drives GUI animation and wakes the
+  shell from `HLT`.
 
 ## Scrolling / scrollback
 
@@ -45,6 +52,7 @@ VBE LFB mode is active).
 
 `help`, `clear`/`cls`, `echo <text>`, `ver`, `cpu`, `color XX`,
 `mouse on|off`, `pos`, `key`, `box`, `sysdemo`, `desktop`, `reboot`, `halt`/`exit`.
+In the desktop: click the CAM icon (or press `4`) to open the Camera app.
 `Page Up` / `Page Down` scroll through previous output.
 
 ## Important bug fixed
@@ -73,7 +81,7 @@ inspection.
 py 32\selftest_all.py
 ```
 
-This runs eight suites (67 checks total). The full run takes several
+This runs nine suites (76 checks total). The full run takes several
 minutes; each `32\selftest_*.py` can also be run on its own.
 
 - `32\selftest.py` - boot banner, prompt, typing, Backspace, `cls`, `help`,
@@ -97,6 +105,8 @@ minutes; each `32\selftest_*.py` can also be run on its own.
   14 (screen size) and 1 (put pixel) through their visible effects (4 checks).
 - `32\selftest_desktop.py` - enters `desktop` mode and checks wallpaper, panel,
   icon and window pixels, then verifies `q` restores the shell (9 checks).
+- `32\selftest_camera.py` - opens the Camera app, verifies the feed changes over
+  time, brightness/pause settings work, and `q` returns to desktop (9 checks).
 
 Every suite must report all checks passed and the runner must exit 0.
 `32\selftest_common.py` strips QEMU's echoed command text and ANSI escapes
