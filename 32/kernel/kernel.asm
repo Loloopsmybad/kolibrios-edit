@@ -9,6 +9,8 @@ jmp kernel_main
 %include "display.asm"
 %include "timer.asm"
 %include "pci.asm"
+%include "xhci.asm"
+%include "smp.asm"
 %include "keyboard.asm"
 %include "mouse.asm"
 %include "syscall.asm"
@@ -38,6 +40,7 @@ kernel_main:
     call setup_syscall
     call remap_pic
     call timer_init
+    ; call smp_start      ; disabled: AP startup still under development
     call mouse_install
     sti
 

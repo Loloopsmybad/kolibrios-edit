@@ -435,6 +435,47 @@ shell_usbinfo:
     popad
     ret
 
+shell_usbinit:
+    pushad
+    call usb_init_xhci
+    cmp dword [xhci_ready], 0
+    je .fail
+    mov esi, usb_ready
+    call display_puts
+    mov eax, [xhci_mmio]
+    shr eax, 16
+    call display_put_hex16
+    mov eax, [xhci_mmio]
+    and eax, 0xFFFF
+    call display_put_hex16
+    mov esi, usb_caps
+    call display_puts
+    mov eax, [xhci_caps]
+    call display_put_hex8
+    call display_newline
+    jmp .done
+.fail:
+    mov esi, usb_fail
+    call display_puts
+    call display_newline
+.done:
+    popad
+    ret
+
+shell_smpinfo:
+    pushad
+    mov esi, smp_label
+    call display_puts
+    mov eax, [ap_running]
+    call display_put_hex8
+    mov esi, smp_ticks
+    call display_puts
+    mov eax, [ap_ticks]
+    call display_put_hex16
+    call display_newline
+    popad
+    ret
+
 shell_reboot:
     mov al, 0xFE
     mov dx, 0x64
@@ -475,6 +516,8 @@ name_box    db "box", 0
 name_sysdemo db "sysdemo", 0
 name_desktop db "desktop", 0
 name_usbinfo db "usbinfo", 0
+name_usbinit db "usbinit", 0
+name_smpinfo db "smpinfo", 0
 name_reboot db "reboot", 0
 name_halt   db "halt", 0
 name_exit   db "exit", 0
@@ -494,6 +537,8 @@ cmd_table:
     dd name_sysdemo, shell_sysdemo
     dd name_desktop, shell_desktop
     dd name_usbinfo, shell_usbinfo
+    dd name_usbinit, shell_usbinit
+    dd name_smpinfo, shell_smpinfo
     dd name_reboot, shell_reboot
     dd name_halt,   shell_halt
     dd name_exit,   shell_halt
@@ -519,6 +564,11 @@ sys_demo_val     dd 0
 usb_label        db "  XHCI:", 0
 usb_bar_label    db " BAR=0x", 0
 usb_none         db "  No xHCI controller", 0
+usb_ready        db "  XHCI READY mmio=0x", 0
+usb_caps         db " caps=", 0
+usb_fail         db "  XHCI init FAILED", 0
+smp_label        db "  APs=", 0
+smp_ticks        db " ticks0=", 0
 help_text:
     db "  help        show this list", 0x0A
     db "  clear/cls   clear the screen", 0x0A
@@ -533,6 +583,8 @@ help_text:
     db "  sysdemo     KolibriOS-style INT 0x40 demo", 0x0A
     db "  desktop     graphical desktop (q/Esc to exit)", 0x0A
     db "  usbinfo     scan PCI for xHCI USB controller", 0x0A
+    db "  usbinit     reset and start the xHCI controller", 0x0A
+    db "  smpinfo     show running APs and work ticks", 0x0A
     db "  reboot      restart via keyboard controller", 0x0A
     db "  halt/exit   stop the CPU", 0x0A, 0
 

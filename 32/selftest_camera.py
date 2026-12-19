@@ -11,7 +11,7 @@ IMAGE = os.path.join(ROOT, "build", "os.img")
 MON_PORT = 4811
 VNC_PORT = 6011
 BOOT_WAIT = 8
-GFX_INFO = 0x9200
+GFX_INFO = 0xA200
 
 SYM = symbol_offsets()
 DESKTOP_ACTIVE = SYM["desktop_active"]
@@ -106,3 +106,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

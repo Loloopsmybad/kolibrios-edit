@@ -40,8 +40,8 @@ def main():
 
     if len(boot) != 512:
         raise SystemExit("boot sector must be exactly 512 bytes, got %d" % len(boot))
-    if len(kernel) > 64 * 512:
-        raise SystemExit("kernel exceeds 64 sectors: %d bytes" % len(kernel))
+    if len(kernel) > 68 * 512:
+        raise SystemExit("kernel exceeds 68 sectors: %d bytes" % len(kernel))
 
     image = bytearray(boot + kernel)
     image.extend(b"\x00" * (IMAGE_SIZE - len(image)))

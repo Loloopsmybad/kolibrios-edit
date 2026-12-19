@@ -40,11 +40,16 @@ def main():
         for ch in "usbinfo":
             mon.cmd("sendkey " + ch, 0.4)
         mon.cmd("sendkey ret", 0.8)
+        for ch in "usbinit":
+            mon.cmd("sendkey " + ch, 0.4)
+        mon.cmd("sendkey ret", 1.2)
 
         buf = xp(mon, TEXT_BUF, 2000, 1.4)
         text = "".join(chr(c) if 32 <= c < 127 else " " for c in buf)
         check("xHCI controller found", "XHCI:" in text and "BAR=0x" in text,
               repr(text[:400]))
+        check("xHCI controller running", "XHCI READY" in text and "FAILED" not in text,
+              repr(text[:200]))
         check("kernel alive", True)
 
     except Exception as exc:
