@@ -31,7 +31,40 @@ camera_close:
     ret
 
 camera_source_frame:
-    ; Generate one animated frame into the video area.
+    ; Real camera frame if isochronous stream is active, else synthetic pattern.
+    cmp dword [iso_active], 0
+    je .synthetic
+    pushad
+    mov esi, ISO_BUF
+    mov edi, 0
+.iso_pixel:
+    cmp edi, 192
+    jae .iso_done
+    movzx eax, byte [esi + edi]
+    mov ecx, eax
+    shl eax, 16
+    mov edx, ecx
+    shl edx, 8
+    or eax, edx
+    or eax, ecx
+    mov ecx, VID_X
+    mov edx, VID_Y
+    push eax
+    mov eax, edi
+    mov edx, 0
+    mov ecx, 360
+    div ecx
+    add edx, VID_X
+    mov ecx, edx
+    pop eax
+    mov edx, VID_Y
+    call display_putpixel
+    inc edi
+    jmp .iso_pixel
+.iso_done:
+    popad
+    ret
+.synthetic:
     pushad
     ; moving white bar: bar_x = (frame*4) mod 320
     mov eax, [cam_frame]

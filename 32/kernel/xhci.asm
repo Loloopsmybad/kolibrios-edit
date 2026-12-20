@@ -16,6 +16,8 @@ EP0_RING    equ 0x40800           ; 16 TRBs, link at end
 DESC_BUF    equ 0x42000
 CFG_BUF     equ 0x43000
 UVC_BUF     equ 0x44000
+ISO_RING    equ 0x46000
+ISO_BUF     equ 0x47000
 
 pci_cfg_read:
     ; EAX = config address, ECX = offset -> EAX = data
@@ -360,7 +362,7 @@ xhci_address_device:
     mov dword [edi + 8], 0
     mov eax, [xhci_slot]
     shl eax, 24
-    or eax, (11 << 10) | 1 | (1 << 9)      ; BSR: skip SET_ADDRESS
+    or eax, (11 << 10) | 1                 ; Address Device (SET_ADDRESS)
     mov dword [edi + 12], eax              ; CR_ADDRESS_DEVICE
     add dword [xhci_cmd_next], 16
     mov eax, [xhci_dboff]
@@ -420,18 +422,18 @@ xhci_get_desc:
 xhci_get_config:
     pushad
     mov edi, CFG_BUF
-    mov ecx, 512 / 4
+    mov ecx, 1024 / 4
     xor eax, eax
     rep stosd
     ; SETUP: GET_DESCRIPTOR(Configuration), index 0, length 255
     mov edi, [xhci_ep0_next]
     mov dword [edi], 0x02000680          ; GET_DESCRIPTOR(Configuration)
-    mov dword [edi + 4], 0x00FF0000      ; wIndex=0, wLength=255
+    mov dword [edi + 4], 0x02D90000      ; wIndex=0, wLength=729
     mov dword [edi + 8], 8
     mov dword [edi + 12], (2 << 10) | (1 << 6) | 1
     mov dword [edi + 16], CFG_BUF
     mov dword [edi + 20], 0
-    mov dword [edi + 24], 255
+    mov dword [edi + 24], 729
     mov dword [edi + 28], (3 << 10) | (1 << 16) | (1 << 5) | 1
     mov dword [edi + 32], 0
     mov dword [edi + 36], 0
@@ -446,6 +448,60 @@ xhci_get_config:
     call xhci_wait_event
     popad
     ret
+
+; enable isochronous IN endpoint 0x81 (xHCI endpoint ID 3) with alt-1 settings
+uvc_iso_start:
+    pushad
+    ; clear input context and set A3 (EP3 context valid)
+    mov edi, INPUT_CTX
+    mov ecx, 1024 / 4
+    xor eax, eax
+    rep stosd
+    mov dword [INPUT_CTX + 4], (1 << 3) | 1   ; slot context + EP3 context
+    ; EP3 context at ictx+128 (32-byte contexts)
+    mov dword [INPUT_CTX + 128], 1 << 16        ; interval=1 (microframes)
+    mov dword [INPUT_CTX + 132], (5 << 3) | (3 << 1) | (192 << 16) ; isoch-IN, 3 retries, maxpkt 192
+    mov dword [INPUT_CTX + 136], ISO_RING | 1    ; TR dequeue pointer | CCS
+    mov dword [INPUT_CTX + 140], 0
+    ; zero iso ring and add link TRB at index 15
+    mov edi, ISO_RING
+    mov ecx, 16 * 16 / 4
+    xor eax, eax
+    rep stosd
+    mov dword [ISO_RING + 15*16], ISO_RING
+    mov dword [ISO_RING + 15*16 + 12], (6 << 10) | (1 << 1) | 1
+    ; Configure Endpoint command (type 12)
+    mov eax, [xhci_slot]
+    shl eax, 24
+    or eax, (12 << 10) | 1
+    mov edx, [xhci_cmd_next]
+    mov dword [edx], INPUT_CTX
+    mov dword [edx + 4], 0
+    mov dword [edx + 8], 0
+    mov dword [edx + 12], eax
+    add dword [xhci_cmd_next], 16
+    mov eax, [xhci_dboff]
+    xor ecx, ecx
+    call xhci_write32
+    mov ecx, 33
+    call xhci_wait_event
+    ; arm first isoch TRB: 192-byte payload into ISO_BUF, IOC + SIA
+    mov dword [ISO_RING], ISO_BUF
+    mov dword [ISO_RING + 4], 0
+    mov dword [ISO_RING + 8], 192
+    mov dword [ISO_RING + 12], (5 << 10) | (1 << 5) | (1 << 31) | 1
+    mov dword [iso_ring_next], ISO_RING + 16
+    ; doorbell slot 1, endpoint ID 3
+    mov eax, [xhci_dboff]
+    add eax, 4
+    mov ecx, 3
+    call xhci_write32
+    mov dword [iso_active], 1
+    popad
+    ret
+
+iso_ring_next dd 0
+iso_active    dd 0
 
 ; generalized control transfer; parameters in ctl_* variables
 xhci_control:
@@ -563,6 +619,7 @@ uvc_stream_on:
     call xhci_control
     mov eax, [xhci_cc]
     mov [uvc_iface_cc], eax
+    call uvc_iso_start
     popad
     ret
 
