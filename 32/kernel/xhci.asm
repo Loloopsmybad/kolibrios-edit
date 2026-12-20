@@ -557,7 +557,7 @@ uvc_stream_on:
     mov eax, [xhci_cc]
     mov [uvc_commit_cc], eax
     ; SET_INTERFACE(1) starts streaming (camera LED should light)
-    mov dword [ctl_packet], 0x01000B01
+    mov dword [ctl_packet], 0x00010B01       ; SET_INTERFACE alt=1 (wValue=1)
     mov dword [ctl_packet + 4], 0x00000001   ; wIndex=1, wLength=0
     mov dword [ctl_len], 0
     call xhci_control
