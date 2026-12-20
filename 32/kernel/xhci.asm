@@ -438,7 +438,6 @@ xhci_get_config:
     mov dword [edi + 40], 0
     mov dword [edi + 44], (4 << 10) | 1
     add dword [xhci_ep0_next], 48
-    mov dword [xhci_ep0_next], EP0_RING + 48
     mov eax, [xhci_dboff]
     add eax, 4
     mov ecx, 1
@@ -457,8 +456,7 @@ xhci_control:
     mov [edi], eax
     mov eax, [ctl_packet + 4]
     mov [edi + 4], eax
-    mov eax, [ctl_len]
-    mov [edi + 8], eax
+    mov dword [edi + 8], 8          ; SETUP TRB length is always 8
     mov dword [edi + 12], (2 << 10) | (1 << 6) | 1
     add edi, 16
     cmp dword [ctl_len], 0
@@ -518,9 +516,23 @@ uvc_get_cur:
     popad
     ret
 
+; SET_CONFIGURATION(1) - required before class/interface requests
+usb_set_config:
+    pushad
+    mov dword [ctl_packet], 0x00010900     ; bm=0, bRequest=9, wValue=1
+    mov dword [ctl_packet + 4], 0
+    mov dword [ctl_len], 0
+    mov dword [ctl_dir], 0
+    call xhci_control
+    popad
+    ret
+
 ; UVC probe + commit + SET_INTERFACE(alt 1) on VideoStreaming interface
 uvc_stream_on:
     pushad
+    call usb_set_config
+    mov eax, [xhci_cc]
+    mov [uvc_cfg_cc], eax
     call uvc_get_cur                  ; start from the camera's own settings
     mov dword [ctl_dir], 0            ; SET_CUR is host-to-device
     mov byte [UVC_BUF + 2], 1         ; bFormatIndex
@@ -554,6 +566,7 @@ uvc_stream_on:
     popad
     ret
 
+uvc_cfg_cc    dd 0
 uvc_probe_cc  dd 0
 uvc_commit_cc dd 0
 uvc_iface_cc  dd 0
@@ -588,7 +601,7 @@ xhci_count_uvc:
 
 uvc_count      dd 0
 xhci_ev_retry  dd 0
-xhci_ep0_next  dd EP0_RING + 48
+xhci_ep0_next  dd EP0_RING
 xhci_slot      dd 0
 xhci_cc        dd 0
 xhci_cfg_addr dd 0

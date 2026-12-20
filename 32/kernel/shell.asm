@@ -525,6 +525,10 @@ shell_uvcon:
     call uvc_stream_on
     mov esi, uvc_on_label
     call display_puts
+    mov eax, [uvc_cfg_cc]
+    call display_put_hex8
+    mov al, '/'
+    call display_putc
     mov eax, [uvc_probe_cc]
     call display_put_hex8
     mov al, '/'
