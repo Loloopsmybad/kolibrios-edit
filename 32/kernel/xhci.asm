@@ -502,20 +502,32 @@ ctl_buf    dd 0
 ctl_len    dd 0
 ctl_dir    dd 0
 
-; UVC probe + commit + SET_INTERFACE(alt 1) on VideoStreaming interface
-uvc_stream_on:
+; GET_CUR(Probe) from the camera into UVC_BUF
+uvc_get_cur:
     pushad
     mov edi, UVC_BUF
     mov ecx, 32 / 4
     xor eax, eax
     rep stosd
+    mov dword [ctl_packet], 0x010081A1   ; GET_CUR, recipient interface
+    mov dword [ctl_packet + 4], 0x001A0001
+    mov dword [ctl_buf], UVC_BUF
+    mov dword [ctl_len], 26
+    mov dword [ctl_dir], 1
+    call xhci_control
+    popad
+    ret
+
+; UVC probe + commit + SET_INTERFACE(alt 1) on VideoStreaming interface
+uvc_stream_on:
+    pushad
+    call uvc_get_cur                  ; start from the camera's own settings
+    mov dword [ctl_dir], 0            ; SET_CUR is host-to-device
     mov byte [UVC_BUF + 2], 1         ; bFormatIndex
     mov byte [UVC_BUF + 3], 1         ; bFrameIndex
     mov dword [UVC_BUF + 4], 333333   ; dwFrameInterval ~30fps
-    mov dword [UVC_BUF + 18], 614400  ; dwMaxVideoFrameSize
-    mov dword [UVC_BUF + 22], 3072    ; dwMaxPayloadTransferSize
     ; SET_CUR(Probe) on interface 1, 26-byte UVC 1.1 payload
-    mov dword [ctl_packet], 0x01010021
+    mov dword [ctl_packet], 0x01000121       ; SET_CUR Probe (wValue=0x0100)
     mov dword [ctl_packet + 4], 0x001A0001   ; wIndex=1 (VS interface), len=26
     mov dword [ctl_buf], UVC_BUF
     mov dword [ctl_len], 26
@@ -528,7 +540,7 @@ uvc_stream_on:
     in al, 0x80
     loop .uvc_delay
     ; SET_CUR(Commit)
-    mov dword [ctl_packet], 0x02010021
+    mov dword [ctl_packet], 0x02000121       ; SET_CUR Commit (wValue=0x0200)
     call xhci_control
     mov eax, [xhci_cc]
     mov [uvc_commit_cc], eax
