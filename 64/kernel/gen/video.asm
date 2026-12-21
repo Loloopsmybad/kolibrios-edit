@@ -1,10 +1,14 @@
-; Raw grayscale video player with on-disk header.
-;   VIDEO_LBA      : frame_count (dd), inter-frame delay (dd)
-;   VIDEO_LBA + 1  : frames of 160x120 grey, each padded to 38 sectors.
+; RGBA video player (64-bit stage).
+;   VIDEO_LBA     : frame_count (dd), inter-frame delay (dd)
+;   VIDEO_LBA + 1 : 320x240 RGBA frames, 600 sectors each.
+; Frames are blitted with rep movsd (one row at a time) - no per-pixel work.
+; The mouse cursor is restored after every frame so it stays visible.
 
 VIDEO_LBA     equ 8500
-VIDEO_FRAME   equ 160*120
-VIDEO_SECTORS equ 38
+VIDEO_W       equ 320
+VIDEO_H       equ 240
+VIDEO_FRAME   equ VIDEO_W * VIDEO_H * 4     ; 307200 = 600 sectors
+VIDEO_SECTORS equ 600
 VIDEO_BUF     equ 0x52000
 
 video_play:
@@ -41,49 +45,69 @@ video_play:
 
 video_draw:
     pushad
-    mov esi, VIDEO_BUF
-    xor ebx, ebx
+    mov dword [vd_src], VIDEO_BUF
+    mov dword [vd_row], 0
 .row:
-    xor ebp, ebp
-.col:
-    mov eax, ebx
-    imul eax, 160
-    add eax, ebp
-    movzx eax, byte [esi + eax]
-    mov ecx, eax
-    shl eax, 16
-    mov edx, ecx
-    shl edx, 8
-    or eax, edx
-    or eax, ecx
-    mov [v_color], eax
-    mov ecx, ebp
-    shl ecx, 1
-    add ecx, VID_X
-    mov edx, ebx
-    shl edx, 1
+    ; dest = fb + (VID_Y + row)*pitch + VID_X*4
+    mov eax, [fb]
+    mov edx, [vd_row]
     add edx, VID_Y
-    mov eax, [v_color]
-    call display_putpixel
-    mov ecx, ebp
-    shl ecx, 1
-    add ecx, VID_X
-    inc ecx
-    mov edx, ebx
-    shl edx, 1
-    add edx, VID_Y
-    mov eax, [v_color]
-    call display_putpixel
-    inc ebp
-    cmp ebp, 160
-    jb .col
-    inc ebx
-    cmp ebx, 120
+    movzx ecx, word [pitch]
+    imul edx, ecx
+    add eax, edx
+    add eax, VID_X * 4
+    mov edi, eax
+    mov esi, [vd_src]
+    mov ecx, VIDEO_W
+    cld
+    rep movsd
+    add dword [vd_src], VIDEO_W * 4
+    inc dword [vd_row]
+    cmp dword [vd_row], VIDEO_H
     jb .row
+    ; keep the pointer visible over the video
+    call mouse_save_bg
+    call mouse_draw_arrow
+    popad
+    ret
+
+; desktop mode 5: window drawn last (on top), play, then return
+video_desktop_open:
+    mov byte [desk_mode], 5
+    mov byte [desk_win], 1
+    call desktop_draw
+    call video_window
+    call video_play
+    mov byte [desk_mode], 1
+    mov byte [desk_win], 0
+    call desktop_draw
+    ret
+
+video_window:
+    pushad
+    mov eax, VID_X - 8
+    mov ebx, VID_Y - 8
+    mov ecx, VIDEO_W + 16
+    mov edx, VIDEO_H + 24
+    mov esi, 0x00F0F0F0
+    call desktop_fill
+    mov eax, VID_X - 8
+    mov ebx, VID_Y - 8
+    mov ecx, VIDEO_W + 16
+    mov edx, 20
+    mov esi, 0x00008080
+    call desktop_fill
+    mov eax, VID_X
+    mov ebx, VID_Y - 4
+    mov esi, video_title
+    mov ecx, 0x00FFFFFF
+    call desktop_text
     popad
     ret
 
 video_frame  dd 0
 video_frames dd 0
 video_delay  dd 0
-v_color      dd 0
+vd_src       dd 0
+vd_row       dd 0
+video_title  db "VIDEO - output.mp4 (RGBA)", 0

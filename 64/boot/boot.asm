@@ -5,7 +5,7 @@ bits 16
 org 0x0600             ; relocate here before loading a large kernel
 
 KERNEL_LBA     equ 1
-KERNEL_SECTORS equ 76
+KERNEL_SECTORS equ 96
 KERNEL_OFFSET  equ 0x1000
 
 VBE_INFO  equ 0xE400

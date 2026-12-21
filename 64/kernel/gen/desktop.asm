@@ -170,12 +170,48 @@ desktop_draw:
     mov ebx, 288
     mov esi, icon_cam
     call desktop_icon
+    mov eax, 16
+    mov ebx, 368
+    mov esi, icon_vid
+    call desktop_icon
+    mov eax, 16
+    mov ebx, 448
+    mov esi, icon_expl
+    call desktop_icon
+    mov eax, 96
+    mov ebx, 448
+    mov esi, icon_edit
+    call desktop_icon
+    ; workspace indicator
+    mov eax, 700
+    mov ebx, 4
+    mov esi, ws_label
+    mov ecx, WHITE
+    call desktop_text
+    mov al, [workspace]
+    add al, '1'
+    mov [ws_digit], al
+    mov eax, 780
+    mov ebx, 4
+    mov esi, ws_digit
+    mov ecx, WHITE
+    call desktop_text
     ; window
     cmp byte [desk_win], 0
     je .no_window
     cmp byte [desk_mode], 4
-    jne .generic_window
+    jne .not_camera_draw
     call camera_draw
+    jmp .no_window
+.not_camera_draw:
+    cmp byte [desk_mode], 6
+    jne .not_expl_draw
+    call explorer_draw
+    jmp .no_window
+.not_expl_draw:
+    cmp byte [desk_mode], 7
+    jne .generic_window
+    call editor_draw
     jmp .no_window
 .generic_window:
     mov eax, 220
@@ -274,7 +310,7 @@ desktop_mouse:
 .not_close:
     cmp ebx, 48
     jb .mouse_done
-    cmp ebx, 328
+    cmp ebx, 488
     ja .mouse_done
     cmp eax, 16
     jb .mouse_done
@@ -287,7 +323,7 @@ desktop_mouse:
     mov ecx, 80
     div ecx
     inc eax
-    cmp eax, 4
+    cmp eax, 7
     ja .mouse_done
     mov [desk_mode], al
     mov byte [desk_win], 1
@@ -297,8 +333,23 @@ desktop_mouse:
     jmp .mouse_redraw
 .check_camera_icon:
     cmp byte [desk_mode], 4
-    jne .mouse_redraw
+    jne .check_video_icon
     call camera_open
+    jmp .mouse_done
+.check_video_icon:
+    cmp byte [desk_mode], 5
+    jne .check_expl_icon
+    call video_desktop_open
+    jmp .mouse_done
+.check_expl_icon:
+    cmp byte [desk_mode], 6
+    jne .check_edit_icon
+    call explorer_open
+    jmp .mouse_done
+.check_edit_icon:
+    cmp byte [desk_mode], 7
+    jne .mouse_redraw
+    call editor_open
     jmp .mouse_done
 .mouse_redraw:
     call desktop_draw
@@ -324,43 +375,91 @@ desktop_key:
     xor al, al
     ret
 .not_cam_key:
+    cmp byte [desk_mode], 6
+    jne .not_expl_key
+    call explorer_key
+    xor al, al
+    ret
+.not_expl_key:
+    cmp byte [desk_mode], 7
+    jne .not_edit_key
+    call editor_key
+    xor al, al
+    ret
+.not_edit_key:
     cmp al, 0x1B                  ; Escape => leave desktop
-    je .quit
+    jmp desktop_quit
     cmp al, 'q'
-    je .quit
+    jmp desktop_quit
     cmp al, '1'
-    je .one
+    je .ws1
     cmp al, '2'
-    je .two
+    je .ws2
     cmp al, '3'
-    je .three
+    je .ws3
     cmp al, '4'
     je .four
+    cmp al, '5'
+    je .five
+    cmp al, '6'
+    je .six
+    cmp al, '7'
+    je .seven
+    xor al, al
+    ret
+.five:
+    call video_desktop_open
     xor al, al
     ret
 .four:
     call camera_open
     xor al, al
     ret
-.one:
-    mov byte [desk_mode], 1
-    mov byte [desk_win], 1
-    call desktop_draw
+.six:
+    call explorer_open
     xor al, al
     ret
-.two:
-    mov byte [desk_mode], 2
-    mov byte [desk_win], 1
-    call desktop_draw
+.seven:
+    call editor_open
     xor al, al
     ret
-.three:
-    mov byte [desk_mode], 3
-    mov byte [desk_win], 0
-    call desktop_draw
+.ws1:
+    xor al, al
+    call desktop_switch_ws
     xor al, al
     ret
-.quit:
+.ws2:
+    mov al, 1
+    call desktop_switch_ws
+    xor al, al
+    ret
+.ws3:
+    mov al, 2
+    call desktop_switch_ws
+    xor al, al
+    ret
+
+; Switch workspace (AL = 0..2); each workspace keeps its own app state.
+desktop_switch_ws:
+    cmp al, 3
+    jae .done
+    pushad
+    movzx ebx, byte [workspace]
+    mov dl, [desk_mode]
+    mov [ws_save_mode + ebx], dl
+    mov dl, [desk_win]
+    mov [ws_save_win + ebx], dl
+    mov [workspace], al
+    movzx ebx, byte [workspace]
+    mov dl, [ws_save_mode + ebx]
+    mov [desk_mode], dl
+    mov dl, [ws_save_win + ebx]
+    mov [desk_win], dl
+    call desktop_draw
+    popad
+.done:
+    ret
+desktop_quit:
     mov al, 1
     ret
 
@@ -380,6 +479,9 @@ desktop_active db 0
 desk_win      db 1
 desk_mode     db 1
 desk_btn_old  db 0
+workspace     db 0
+ws_save_mode  db 1, 1, 1
+ws_save_win   db 1, 0, 0
 dr_x dd 0
 dr_y dd 0
 dr_w dd 0
@@ -399,6 +501,11 @@ icon_sys       db "SYS", 0
 icon_txt       db "TXT", 0
 icon_cls       db "CLS", 0
 icon_cam       db "CAM", 0
+icon_vid       db "VIDEO", 0
+icon_expl      db "FILES", 0
+icon_edit      db "EDIT", 0
+ws_label       db "WS", 0
+ws_digit       db "1", 0
 desk_line1     db "  KolibriOS-style GUI", 0
 desk_line2     db "  Our own renderer + drivers", 0
 desk_sys1      db "  800x600 32bpp VBE", 0

@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 NASM = r"C:\Program Files (x86)\NASM\nasm.exe"
 BUILD = os.path.join(ROOT, "build")
 GEN = os.path.join(ROOT, "kernel", "gen")
-SHARED = os.path.join(ROOT, "..", "32", "kernel")
+SHARED = os.path.join(ROOT, "kernel", "src")   # 64-bit stage is self-contained
 IMAGE = os.path.join(BUILD, "os.img")
 IMAGE_SIZE = 2048 * 512  # 1 MiB minimum raw HDD image
 
@@ -26,7 +26,8 @@ SOURCES = [
 SHARED_FILES = (
     "font.asm", "display.asm", "timer.asm", "keyboard.asm", "mouse.asm",
     "desktop.asm", "pci.asm", "xhci.asm", "disk.asm", "fat32.asm",
-    "explorer.asm", "video.asm", "camera.asm", "syscall.asm", "shell.asm",
+    "explorer.asm", "video.asm", "camera.asm", "editor.asm", "gpu.asm", "net.asm",
+    "syscall.asm", "shell.asm",
     "smp.asm",
 )
 
@@ -100,18 +101,25 @@ def main():
 
     if len(boot) != 512:
         raise SystemExit("boot sector must be exactly 512 bytes, got %d" % len(boot))
-    if len(kernel) > 76 * 512:
-        raise SystemExit("kernel exceeds 76 sectors: %d bytes" % len(kernel))
+    if len(kernel) > 96 * 512:
+        raise SystemExit("kernel exceeds 96 sectors: %d bytes" % len(kernel))
 
     image = bytearray(boot + kernel)
     # FAT32 demo data at LBA 300 (same layout as the 32-bit stage).
-    data_path = os.path.join(ROOT, "..", "32", "build", "data.img")
+    data_path = os.path.join(BUILD, "data.img")
     if os.path.exists(data_path):
         data = open(data_path, "rb").read()[:8192 * 512]
         off = 300 * 512
         if len(image) < off + len(data):
             image.extend(b"\x00" * (off + len(data) - len(image)))
         image[off:off + len(data)] = data
+    video_path = os.path.join(BUILD, "video.bin")
+    if os.path.exists(video_path):
+        video = open(video_path, "rb").read()
+        off = 8500 * 512
+        if len(image) < off + len(video):
+            image.extend(b"\x00" * (off + len(video) - len(image)))
+        image[off:off + len(video)] = video
     if len(image) < IMAGE_SIZE:
         image.extend(b"\x00" * (IMAGE_SIZE - len(image)))
     with open(IMAGE, "wb") as handle:

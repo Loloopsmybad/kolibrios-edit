@@ -111,3 +111,19 @@ ex_color   dd 0
 
 explorer_active dd 0
 explorer_title db "DemonCore Explorer - FAT32", 0
+
+; Handle a key while the explorer is focused.
+explorer_key:
+    cmp al, 'q'
+    je .close
+    cmp al, 0x1B
+    je .close
+    xor al, al
+    ret
+.close:
+    mov byte [desk_mode], 1
+    mov byte [desk_win], 0
+    mov dword [explorer_active], 0
+    call desktop_draw
+    xor al, al
+    ret
