@@ -1,37 +1,41 @@
-# 64-bit long mode — active stage
+# 64-bit long mode — work in progress
 
-A minimal long-mode kernel that runs with **no BIOS calls** after the
-bootloader. It prints directly to the VGA text buffer.
+The 64-bit stage reuses the 32-bit driver sources. `build.py` writes
+long-mode-adapted copies into `kernel/gen/` (32-bit `push`/`pop` forms are
+translated to 64-bit; `iretd` becomes `iretq`) and NASM includes those first.
 
-## What works
+## Verified working
 
-- Boot sector loads the kernel to 0x10000 via INT 13h extensions
-- A20 enabled via the fast A20 gate (port 0x92)
-- GDT: null, 32-bit code/data, long-mode code (selector 0x18, L bit set)
-- 4-level PAE paging: PML4 → PDPT → PDT → PT at 0x20000, identity-mapping
-  the first 2 MiB with 4 KiB pages
-- CR4.PAE, CR3, EFER.LME, CR0.PE+PG
-- Far return (`o32 retf`) reloads CS with the long-mode selector
-- 64-bit kernel clears and prints to VGA memory, then halts
+- Boot sector self-relocates off `0x7C00` (KolibriOS does this too — BIOS
+  video calls clobber that area).
+- Kernel loaded to `0x10000` (`INT 13h` extensions, 96 sectors).
+- VBE 32bpp LFB mode selected by the bootloader; `GFX_INFO` at `0xE600`
+  reports `fb=0xFD000000`.
+- Long-mode entry uses the staged sequence
+  `PE -> far jump to compat code -> PG -> far return to 64-bit code`.
+  Setting PE and PG together while CS still had the real-mode base caused a
+  triple fault (the next instruction fetch was unmapped).
+- Page tables at `0x60000`: PML4 + PDPT + one PDT, identity-mapping the first
+  2 MiB with a 2 MiB page, plus 2 MiB windows for the VBE LFB
+  (`0xFD000083`) and the top of memory.
+- 64-bit IDT with 16-byte gates built at runtime in `setup_idt64`.
 
-Verified in QEMU: CS = 0x18 (CS64), RIP = 0x1004C in the kernel halt loop,
-EFER.LME/LMA set, no triple fault. The first banner character was read back
-from VGA memory to confirm direct framebuffer writes.
+## Not yet working
 
-## Bugs found and fixed while building
-
-1. GDT fields written with a single `dw` list — NASM made every field a word,
-   corrupting the descriptors. Fixed with explicit `db`/`dw`.
-2. Page tables originally at 0xA000 — that area got clobbered; moved to
-   0x20000.
-3. Only three paging levels were built (PML4→PDPT→PDT). 4 KiB pages need a
-   fourth level (PT). Added it.
-4. `o32 jmp` far encoded incorrectly by NASM 2.07 — replaced with
-   `o32 retf` (push CS, push EIP, far return).
+The kernel reaches long mode and VBE is configured, but the display drivers
+are not yet producing a verified desktop/shell on the framebuffer. The
+`selftest64.py` harness currently reports no rendered banner or prompt.
 
 ## Build / run
 
 ```
-make
-make run
+py build.py
+py selftest64.py
 ```
+
+## Research notes
+
+KolibriOS sources under `D:\samsung\research\kolibrios-src` were studied with
+REA (the shipped `KERNEL.MNT` was opened and its strings inventoried). Useful
+findings: `org $+KERNEL_BASE` re-basing at include boundaries, mapping LAPIC
+MMIO as uncacheable, and the AP INIT/SIPI sequence in `kernel/trunk/core/apic.inc`.

@@ -395,20 +395,22 @@ xhci_get_desc:
     xor eax, eax
     rep stosd
     ; SETUP TRB: GET_DESCRIPTOR(Device), 8 bytes immediate
-    mov dword [EP0_RING + 0], 0x01000680     ; 80 06 00 01 (GET_DESCRIPTOR Device)
-    mov dword [EP0_RING + 4], 0x00120000     ; wIndex=0, wLength=18
-    mov dword [EP0_RING + 8], 8              ; status: setup length 8
-    mov dword [EP0_RING + 12], (2 << 10) | (1 << 6) | 1
+    mov edi, [xhci_ep0_next]
+    mov dword [edi], 0x01000680        ; 80 06 00 01 (GET_DESCRIPTOR Device)
+    mov dword [edi + 4], 0x00120000    ; wIndex=0, wLength=18
+    mov dword [edi + 8], 8             ; status: setup length 8
+    mov dword [edi + 12], (2 << 10) | (1 << 6) | 1
     ; DATA TRB: IN, 18 bytes into DESC_BUF, IOC
-    mov dword [EP0_RING + 16], DESC_BUF
-    mov dword [EP0_RING + 20], 0
-    mov dword [EP0_RING + 24], 18
-    mov dword [EP0_RING + 28], (3 << 10) | (1 << 16) | (1 << 5) | 1
+    mov dword [edi + 16], DESC_BUF
+    mov dword [edi + 20], 0
+    mov dword [edi + 24], 18
+    mov dword [edi + 28], (3 << 10) | (1 << 16) | (1 << 5) | 1
     ; STATUS TRB: OUT
-    mov dword [EP0_RING + 32], 0
-    mov dword [EP0_RING + 36], 0
-    mov dword [EP0_RING + 40], 0
-    mov dword [EP0_RING + 44], (4 << 10) | 1
+    mov dword [edi + 32], 0
+    mov dword [edi + 36], 0
+    mov dword [edi + 40], 0
+    mov dword [edi + 44], (4 << 10) | 1
+    add dword [xhci_ep0_next], 48
     ; ring EP0 doorbell for slot 1
     mov eax, [xhci_dboff]
     add eax, 4                     ; slot 1 doorbell
@@ -429,12 +431,12 @@ xhci_get_config:
     ; SETUP: GET_DESCRIPTOR(Configuration), index 0, length 255
     mov edi, [xhci_ep0_next]
     mov dword [edi], 0x02000680          ; GET_DESCRIPTOR(Configuration)
-    mov dword [edi + 4], 0x02D90000      ; wIndex=0, wLength=729
+    mov dword [edi + 4], 0x00FF0000      ; wIndex=0, wLength=255
     mov dword [edi + 8], 8
     mov dword [edi + 12], (2 << 10) | (1 << 6) | 1
     mov dword [edi + 16], CFG_BUF
     mov dword [edi + 20], 0
-    mov dword [edi + 24], 729
+    mov dword [edi + 24], 255
     mov dword [edi + 28], (3 << 10) | (1 << 16) | (1 << 5) | 1
     mov dword [edi + 32], 0
     mov dword [edi + 36], 0

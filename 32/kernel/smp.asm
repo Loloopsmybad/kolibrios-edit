@@ -102,7 +102,12 @@ ap_main:
     shr eax, 12
     shl eax, 2
     inc dword [ap_ticks + eax]
-    pause
+    ; Yield between ticks: a tight loop on three APs starves the BSP under
+    ; QEMU's TCG and breaks timing-sensitive shell/USB tests.
+    mov ecx, 0x2000
+.spin:
+    dec ecx
+    jnz .spin
     jmp .ap_loop
 .halt:
     cli

@@ -41,7 +41,7 @@ def cell_pixels(mon, fb, pitch, col, row=0):
     rows = []
     for y in range(CHAR_H):
         addr = fb + (row * CHAR_H + y) * pitch + col * CHAR_W * 4
-        rows.append(xp(mon, addr, CHAR_W * 4, 0.12))
+        rows.append(xp(mon, addr, CHAR_W * 4, 0.25))
     return rows
 
 
@@ -81,22 +81,22 @@ def main():
     try:
         time.sleep(BOOT_WAIT)
         mon = Monitor(MON_PORT, timeout=0.25)
-        mon.cmd("sendkey shift", 0.3)          # QEMU drops the first key
+        mon.cmd("sendkey shift", 1.0)          # QEMU drops the first key
 
         # Clear the screen, then render 'ab', erase both, render 'xy'.
-        mon.cmd("sendkey c", 0.5)
-        mon.cmd("sendkey l", 0.5)
-        mon.cmd("sendkey s", 0.5)
-        mon.cmd("sendkey ret", 0.6)
+        mon.cmd("sendkey c", 0.9)
+        mon.cmd("sendkey l", 0.9)
+        mon.cmd("sendkey s", 0.9)
+        mon.cmd("sendkey ret", 1.0)
         for ch in "ab":
-            mon.cmd("sendkey " + ch, 0.5)
+            mon.cmd("sendkey " + ch, 0.9)
         for _ in range(2):
-            mon.cmd("sendkey backspace", 0.5)
+            mon.cmd("sendkey backspace", 0.9)
         for ch in "xy":
-            mon.cmd("sendkey " + ch, 0.5)
+            mon.cmd("sendkey " + ch, 0.9)
 
         # The shadow buffer must hold exactly 'xy' at row 0, cols 0-1.
-        buf = xp(mon, TEXT_BUF, 80, 0.3)
+        buf = xp(mon, TEXT_BUF, 80, 0.6)
         text = "".join(chr(c) if 32 <= c < 127 else " " for c in buf)
         base = text.find("xy")       # prompt may precede the typed text
         check("text buffer has no stale chars", base >= 0 and text[base:base + 4] == "xy  ",
@@ -118,13 +118,13 @@ def main():
 
         # Dense glyphs: render 8 'W's, erase 4, render 'abcd' over them.
         for _ in range(8):
-            mon.cmd("sendkey w", 0.45)
+            mon.cmd("sendkey w", 0.9)
         for _ in range(4):
-            mon.cmd("sendkey backspace", 0.45)
+            mon.cmd("sendkey backspace", 0.9)
         for ch in "abcd":
-            mon.cmd("sendkey " + ch, 0.45)
+            mon.cmd("sendkey " + ch, 0.9)
 
-        buf = xp(mon, TEXT_BUF, 80, 0.3)
+        buf = xp(mon, TEXT_BUF, 80, 0.6)
         text = "".join(chr(c) if 32 <= c < 127 else " " for c in buf)
         check("dense overwrite shadow clean", text[base:base + 10] == "xywwwwabcd", repr(text[:20]))
         for i, ch in enumerate("xywwwwabcd"):
