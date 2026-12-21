@@ -1,13 +1,17 @@
 ; DemonCore 64-bit stage - bootloader
-; Loads the kernel, enables A20, builds GDT + PAE page tables,
-; enters long mode and jumps to 64-bit code at 0x10000.
+; Loads the kernel, sets a 32bpp VBE LFB mode, builds 4 GB page tables,
+; enters long mode via the staged PE -> compat -> PG -> 64-bit sequence.
 
 bits 16
 org 0x7C00
 
 KERNEL_LBA     equ 1
-KERNEL_SECTORS equ 16
+KERNEL_SECTORS equ 96
 KERNEL_SEG     equ 0x1000      ; physical 0x10000
+
+MODE_INFO equ 0xE500
+GFX_INFO  equ 0xE600          ; fb dd, pitch dw, w dw, h dw, bpp db
+PT_BASE   equ 0x60000         ; page tables (clear of kernel + scrollback)
 
 start:
     cli
@@ -28,71 +32,90 @@ start:
     mov ah, 0x42
     mov dl, 0x80
     int 0x13
-    jc .fail
+    jc .hang
 
-    ; Enable A20 via the fast A20 gate.
-    in al, 0x92
+    ; ---- VBE: try common 32bpp LFB modes ----
+    mov ax, MODE_INFO >> 4
+    mov es, ax
+    xor di, di
+    mov si, modes
+.next_mode:
+    mov cx, [si]
+    test cx, cx
+    jz .have_gfx                   ; no gfx -> bpp stays 0
+    add si, 2
+    mov bx, cx
+    or bx, 0x4000                  ; linear framebuffer
+    mov ax, 0x4F02
+    int 0x10
+    cmp ax, 0x004F
+    jne .next_mode
+    mov ax, 0x4F01
+    int 0x10
+    cmp ax, 0x004F
+    jne .next_mode
+    cmp byte [MODE_INFO + 25], 32
+    jne .next_mode
+    mov ax, [MODE_INFO + 40]
+    mov [GFX_INFO], ax
+    mov ax, [MODE_INFO + 42]
+    mov [GFX_INFO + 2], ax
+    mov ax, [MODE_INFO + 16]
+    mov [GFX_INFO + 4], ax
+    mov ax, [MODE_INFO + 18]
+    mov [GFX_INFO + 6], ax
+    mov ax, [MODE_INFO + 20]
+    mov [GFX_INFO + 8], ax
+    mov byte [GFX_INFO + 10], 32
+.have_gfx:
+    in al, 0x92                    ; enable A20
     or al, 0x02
     out 0x92, al
-
     cli
 
-    ; Zero page tables at 0x20000..0x23FFF (PML4, PDPT, PDT, PT).
+    ; ---- Page tables: PML4 + PDPT + 1 PDT, 12 KiB ----
     xor eax, eax
     mov es, ax
-    mov edi, 0x20000
-    mov ecx, 4096
+    mov edi, PT_BASE
+    mov ecx, 3072
     rep stosd
-
-    ; Four levels: PML4 -> PDPT -> PDT -> PT
-    mov edi, 0x20000
-    mov dword [edi], 0x21003     ; PML4[0] -> PDPT at 0x21000
-    mov edi, 0x21000
-    mov dword [edi], 0x22003     ; PDPT[0] -> PDT at 0x22000
-    mov edi, 0x22000
-    mov dword [edi], 0x23003     ; PDT[0] -> PT at 0x23000
-
-    ; PT: 512 entries map 0..2 MiB with 4 KiB pages.
-    mov edi, 0x23000
-    mov eax, 0x0003
-    mov ecx, 512
-.map:
-    mov [edi], eax
-    add eax, 0x1000
-    add edi, 8
-    loop .map
+    mov edi, PT_BASE
+    mov dword [edi], 0x00061003    ; PML4[0] -> PDPT at +0x1000
+    mov edi, PT_BASE + 0x1000
+    mov dword [edi], 0x00062003    ; PDPT[0] -> 0..1 GB
+    mov dword [edi + 24], 0x00062003 ; PDPT[3] -> 3..4 GB
+    mov edi, PT_BASE + 0x2000
+    mov dword [edi], 0x00000083    ; 0..2 MiB identity
+    mov dword [edi + 488*8], 0x0FD00083 ; VBE LFB at 0xFD000000
+    mov dword [edi + 511*8], 0x0FFE00083 ; top 2 MiB
 
     lgdt [gdtr]
-
-    ; PAE + CR3
     mov eax, cr4
-    or eax, 0x20
+    or eax, 0x20                   ; PAE
     mov cr4, eax
-    mov eax, 0x20000
+    mov eax, PT_BASE
     mov cr3, eax
-
-    ; EFER.LME
     mov ecx, 0xC0000080
     rdmsr
-    or eax, 0x100
+    or eax, 0x100                  ; EFER.LME
     wrmsr
-
-    ; CR0.PE + CR0.PG
     mov eax, cr0
-    or eax, 0x80000001
+    or eax, 1                      ; PE only - paging comes after CS reload
     mov cr0, eax
 
-    ; Reload CS with the long-mode code descriptor (selector 0x18).
-    ; A far return with 32-bit operand size loads EIP then CS cleanly.
-    push word 0x18
-    push dword 0x00010000
-    o32 retf
+    ; Flush the stale real-mode CS base by jumping to 32-bit compat code.
+    jmp 0x08:compat_start
 
-.fail:
-    mov ah, 0x0E
-    mov al, 'E'
-    xor bh, bh
-    int 0x10
+bits 32
+compat_start:
+    mov eax, cr0
+    or eax, 0x80000000             ; PG
+    mov cr0, eax
+    push word 0x18                 ; 64-bit code selector
+    push dword 0x00010000          ; kernel entry
+    retf
+bits 16
+
 .hang:
     cli
     hlt
@@ -107,32 +130,28 @@ dapa:
     dd KERNEL_LBA
     dd 0
 
-; GDT at 0x8000: null, 32-bit code/data, 64-bit code (selector 0x18)
+modes dw 0x13C, 0x140, 0x118, 0
+
+; GDT: null, 32-bit code/data, 64-bit code (selector 0x18)
 gdt_start:
     dq 0x0000000000000000
-
-    ; 0x08 - 32-bit code
     dw 0xFFFF
     dw 0x0000
     db 0x00
     db 0x9A
     db 0xCF
     db 0x00
-
-    ; 0x10 - 32-bit data
     dw 0xFFFF
     dw 0x0000
     db 0x00
     db 0x92
     db 0xCF
     db 0x00
-
-    ; 0x18 - long-mode code (L bit set, D/B clear)
     dw 0xFFFF
     dw 0x0000
     db 0x00
     db 0x9A
-    db 0xAF
+    db 0xAF                        ; L=1, D/B=0 -> 64-bit code
     db 0x00
 gdt_end:
 

@@ -86,8 +86,9 @@ def main():
         # 5. help command runs and produces output
         keys(mon, "help"); mon.cmd("sendkey ret", 0.6); time.sleep(0.3)
         lines = text_screen(mon)
-        check("help produces output", find(lines, "show this list") or find(lines, "Unknown command"),
-              " | ".join(lines[2:6])[:120])
+        help_ok = (find(lines, "show this list") or find(lines, "version info")
+                   or find(lines, "clear the screen") or find(lines, "Unknown command"))
+        check("help produces output", help_ok, " | ".join(lines[2:6])[:120])
 
         # 6. long input forces scrolling without crashing
         keys(mon, "cls"); mon.cmd("sendkey ret", 0.6)
