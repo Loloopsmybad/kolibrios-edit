@@ -36,13 +36,14 @@ def main():
     try:
         time.sleep(BOOT_WAIT)
         mon = Monitor(MON_PORT)
-        mon.cmd("sendkey shift", 0.3)
+        mon.cmd("sendkey shift", 0.5)
         for ch in "cls":
-            mon.cmd("sendkey " + ch, 0.5)
-        mon.cmd("sendkey ret", 0.6)
+            mon.cmd("sendkey " + ch, 0.8)
+        mon.cmd("sendkey ret", 1.0)
         for ch in "smpinfo":
-            mon.cmd("sendkey " + ch, 0.4)
-        mon.cmd("sendkey ret", 0.8)
+            mon.cmd("sendkey " + ch, 0.8)
+        mon.cmd("sendkey ret", 1.2)
+        time.sleep(0.5)
 
         n = dword(mon, AP_RUNNING)
         check("APs started", n >= 1, "ap_running=%d" % n)

@@ -44,7 +44,7 @@ kernel_main:
     call setup_syscall
     call remap_pic
     call timer_init
-    ; call smp_start      ; disabled: AP startup still under development
+    call smp_start
     call mouse_install
     sti
 
