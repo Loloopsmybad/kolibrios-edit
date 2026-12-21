@@ -141,7 +141,7 @@ net_detect:
     shl edx, 3
     or  eax, edx
     or  eax, 0x80000000
-    mov [net_tmp], eax
+    mov [net_cfg], eax
     mov edx, 0x0CF8
     out dx, eax
     mov edx, 0x0CFC
@@ -149,7 +149,7 @@ net_detect:
     cmp eax, 0xFFFFFFFF
     je .next_dev
     ; check class = 0x020000 (Ethernet)
-    mov eax, [net_tmp]
+    mov eax, [net_cfg]
     or  eax, 0x00000008
     mov edx, 0x0CF8
     out dx, eax
@@ -160,7 +160,7 @@ net_detect:
     cmp eax, 0x020000
     jne .next_dev
     ; is it Intel?
-    mov eax, [net_tmp]
+    mov eax, [net_cfg]
     mov edx, 0x0CF8
     out dx, eax
     mov edx, 0x0CFC
@@ -174,7 +174,7 @@ net_detect:
     shr eax, 16
     mov [net_device], ax
     ; enable bus master + memory space in command register
-    mov eax, [net_tmp]
+    mov eax, [net_cfg]
     or  eax, 0x00000004
     mov edx, 0x0CF8
     out dx, eax
@@ -183,7 +183,7 @@ net_detect:
     or  eax, 0x00000006
     out dx, eax
     ; BAR0 (offset 0x10)
-    mov eax, [net_tmp]
+    mov eax, [net_cfg]
     or  eax, 0x00000010
     mov edx, 0x0CF8
     out dx, eax
@@ -268,6 +268,7 @@ net_mmio    dd 0
 net_vendor  dw 0
 net_device  dw 0
 net_tmp     dd 0
+net_cfg     dd 0
 net_ready   db 0
 net_mac     db 0,0,0,0,0,0
 
