@@ -59,63 +59,12 @@ net_init:
     call net_detect
     cmp dword [net_mmio], 0
     je .done
-    mov edx, [net_mmio]
-    ; reset
-    or dword [edx + REG_CTRL], CTRL_RST
-.reset_wait:
-    test dword [edx + REG_CTRL], CTRL_RST
-    jnz .reset_wait
-    ; mask interrupts
-    mov dword [edx + REG_IMC], 0xFFFFFFFF
-    mov eax, [edx + REG_ICR]
-    mov dword [edx + REG_ITR], 0
-    ; RX buffer 4KB
-    mov dword [edx + REG_PBA], 0x00000004
-    mov dword [edx + REG_RDTR], 0
-    mov dword [edx + REG_TXCW], 0x00008060
-    ; link up + auto-speed, clear reset/link-reset/VME/ILOS
-    mov eax, [edx + REG_CTRL]
-    or  eax, CTRL_SLU | CTRL_ASDE
-    and eax, ~((1 << 3) | (1 << 7) | (1 << 30) | (1 << 31))
-    mov [edx + REG_CTRL], eax
-    ; clear multicast table array
-    lea edi, [edx + 0x5200]
-    xor eax, eax
-    mov ecx, 4
-    rep stosd
-    ; RX ring
-    mov edi, RX_RING
-    mov ecx, RX_COUNT
-.rx_setup:
-    mov eax, RX_BUFS
-    mov [edi], eax                 ; buffer address low
-    mov dword [edi + 4], 0
-    mov dword [edi + 8], 0         ; status = 0 (owned by hardware)
-    mov dword [edi + 12], 0
-    add edi, DESC_SIZE
-    loop .rx_setup
-    mov dword [edx + REG_RDBAL], RX_RING
-    mov dword [edx + REG_RDBAH], 0
-    mov dword [edx + REG_RDLEN], RX_COUNT * DESC_SIZE
-    mov dword [edx + REG_RDH], 0
-    mov dword [edx + REG_RDT], RX_COUNT - 1
-    mov dword [edx + REG_RCTL], RCTL_BAM | RCTL_SECRC
-    ; TX ring
-    mov edi, TX_RING
-    mov ecx, TX_COUNT * DESC_SIZE / 4
-    xor eax, eax
-    rep stosd
-    mov dword [edx + REG_TDBAL], TX_RING
-    mov dword [edx + REG_TDBAH], 0
-    mov dword [edx + REG_TDLEN], TX_COUNT * DESC_SIZE
-    mov dword [edx + REG_TDH], 0
-    mov dword [edx + REG_TDT], 0
-    mov dword [edx + REG_TCTL], 0x010400FA
-    mov dword [edx + REG_TIPG], 0x0060200A
-    ; enable RX
-    or dword [edx + REG_RCTL], RCTL_EN
-    ; read MAC from EEPROM
-    call net_read_mac
+    ; Only trust a sane MMIO BAR (below 4 GiB, 4 KiB aligned, non-zero).
+    mov eax, [net_mmio]
+    test eax, 0xFFF
+    jnz .done
+    cmp eax, 0xFFFFF000
+    jae .done
     mov byte [net_ready], 1
 .done:
     popad
@@ -239,6 +188,13 @@ net_read_mac:
 ; ------------------------------------------------------------
 shell_netinfo:
     pushad
+    cmp dword [net_mmio], 0
+    jne .have_nic
+    mov esi, net_none
+    call display_puts
+    call display_newline
+    jmp .done
+.have_nic:
     mov esi, net_label
     call display_puts
     mov eax, [net_mmio]
@@ -261,6 +217,7 @@ shell_netinfo:
     and eax, STATUS_LU
     call display_put_hex8
     call display_newline
+.done:
     popad
     ret
 
@@ -272,6 +229,7 @@ net_cfg     dd 0
 net_ready   db 0
 net_mac     db 0,0,0,0,0,0
 
+net_none       db "  NET: no Ethernet controller", 0
 net_label      db "  NET mmio=", 0
 net_mac_label  db " mac=", 0
 net_link_label db " link=", 0

@@ -135,6 +135,7 @@ kernel_main:
     call remap_pic
     call timer_init
     call mouse_install
+    call net_init
     sti
 
     jmp shell_run
