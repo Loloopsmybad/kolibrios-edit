@@ -52,6 +52,8 @@ org 0x10000
 %include "shell.asm"
 
 kernel_main:
+    mov rax, 0x7000-21
+    mov byte [rax], 'K'
     mov ax, 0x10
     mov ds, ax
     mov es, ax
