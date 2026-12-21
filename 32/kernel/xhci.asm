@@ -18,6 +18,7 @@ CFG_BUF     equ 0x43000
 UVC_BUF     equ 0x44000
 ISO_RING    equ 0x46000
 ISO_BUF     equ 0x47000
+SERIAL_BUF  equ 0x48000
 
 pci_cfg_read:
     ; EAX = config address, ECX = offset -> EAX = data

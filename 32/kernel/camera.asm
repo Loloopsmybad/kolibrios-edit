@@ -30,8 +30,95 @@ camera_close:
     call desktop_draw
     ret
 
+; poll COM1 for a serial-framed camera frame: 0xA5 + 160*120 grayscale bytes
+cam_serial_poll:
+    cmp dword [serial_active], 0
+    je .done
+    mov ecx, 256
+.byte_loop:
+    mov dx, 0x03F8 + 5
+    in al, dx
+    test al, 1
+    jz .done
+    mov dx, 0x03F8
+    in al, dx
+    cmp dword [ser_state], 0
+    jne .data_byte
+    cmp al, 0xA5
+    jne .next_byte
+    mov dword [ser_state], 1
+    mov dword [ser_idx], 0
+    jmp .next_byte
+.data_byte:
+    mov ebx, [ser_idx]
+    cmp ebx, 19200
+    jae .frame_done
+    mov [SERIAL_BUF + ebx], al
+    inc ebx
+    mov [ser_idx], ebx
+    cmp ebx, 19200
+    jb .next_byte
+.frame_done:
+    mov dword [ser_state], 0
+    mov dword [ser_ready], 1
+.next_byte:
+    loop .byte_loop
+.done:
+    ret
+
 camera_source_frame:
-    ; Real camera frame if isochronous stream is active, else synthetic pattern.
+    ; Serial-fed frame first, then isochronous, then synthetic pattern.
+    cmp dword [ser_ready], 0
+    je .check_iso
+    pushad
+    mov dword [ser_ready], 0
+    mov esi, SERIAL_BUF
+    xor ebx, ebx                    ; row
+.srow:
+    xor ebp, ebp                    ; col
+.scol:
+    mov eax, ebx
+    imul eax, 160
+    add eax, ebp
+    movzx eax, byte [esi + eax]
+    mov ecx, eax
+    shl eax, 16
+    mov edx, ecx
+    shl edx, 8
+    or eax, edx
+    or eax, ecx                     ; grayscale colour
+    mov edi, ebp
+    shl edi, 1
+    add edi, VID_X                  ; px
+    mov esi, ebx
+    shl esi, 1
+    add esi, VID_Y                  ; py
+    push eax
+    push ecx
+    mov ecx, edi
+    mov edx, esi
+    call display_putpixel
+    inc ecx
+    call display_putpixel
+    pop ecx
+    pop eax
+    push eax
+    mov edx, esi
+    inc edx
+    mov ecx, edi
+    call display_putpixel
+    inc ecx
+    call display_putpixel
+    pop eax
+    inc ebp
+    cmp ebp, 160
+    jb .scol
+    inc ebx
+    cmp ebx, 120
+    jb .srow
+    popad
+    ret
+.check_iso:
     cmp dword [iso_active], 0
     je .synthetic
     pushad
@@ -358,6 +445,7 @@ camera_mouse:
     ret
 
 camera_frame_tick:
+    call cam_serial_poll
     cmp byte [camera_running], 0
     je .done
     inc dword [cam_frame]
@@ -379,6 +467,11 @@ cv_x            dd 0
 cv_y            dd 0
 cv_bar          dd 0
 cv_color        dd 0
+
+serial_active dd 0
+ser_state     dd 0
+ser_idx       dd 0
+ser_ready     dd 0
 
 cam_title   db "Camera - LIVE", 0
 cam_status  db "  o=run  r=res  +/-=bright  p=snap  q=back", 0
