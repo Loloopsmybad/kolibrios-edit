@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SUITES = ("selftest.py", "selftest_mouse.py", "selftest_overlap.py",
           "selftest_scroll.py", "selftest_scroll_edge.py",
           "selftest_keyring.py", "selftest_syscall.py", "selftest_desktop.py",
-          "selftest_camera.py", "selftest_usb.py")
+          "selftest_camera.py", "selftest_usb.py", "selftest_smp.py")
 
 
 def main():
