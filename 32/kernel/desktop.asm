@@ -170,6 +170,10 @@ desktop_draw:
     mov ebx, 288
     mov esi, icon_cam
     call desktop_icon
+    mov eax, 16
+    mov ebx, 368
+    mov esi, icon_vid
+    call desktop_icon
     ; window
     cmp byte [desk_win], 0
     je .no_window
@@ -274,7 +278,7 @@ desktop_mouse:
 .not_close:
     cmp ebx, 48
     jb .mouse_done
-    cmp ebx, 328
+    cmp ebx, 408
     ja .mouse_done
     cmp eax, 16
     jb .mouse_done
@@ -287,7 +291,7 @@ desktop_mouse:
     mov ecx, 80
     div ecx
     inc eax
-    cmp eax, 4
+    cmp eax, 5
     ja .mouse_done
     mov [desk_mode], al
     mov byte [desk_win], 1
@@ -297,8 +301,13 @@ desktop_mouse:
     jmp .mouse_redraw
 .check_camera_icon:
     cmp byte [desk_mode], 4
-    jne .mouse_redraw
+    jne .check_video_icon
     call camera_open
+    jmp .mouse_done
+.check_video_icon:
+    cmp byte [desk_mode], 5
+    jne .mouse_redraw
+    call video_desktop_open
     jmp .mouse_done
 .mouse_redraw:
     call desktop_draw
@@ -336,6 +345,12 @@ desktop_key:
     je .three
     cmp al, '4'
     je .four
+    cmp al, '5'
+    je .five
+    xor al, al
+    ret
+.five:
+    call video_desktop_open
     xor al, al
     ret
 .four:
@@ -399,6 +414,7 @@ icon_sys       db "SYS", 0
 icon_txt       db "TXT", 0
 icon_cls       db "CLS", 0
 icon_cam       db "CAM", 0
+icon_vid       db "VIDEO", 0
 desk_line1     db "  KolibriOS-style GUI", 0
 desk_line2     db "  Our own renderer + drivers", 0
 desk_sys1      db "  800x600 32bpp VBE", 0
