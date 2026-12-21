@@ -19,6 +19,7 @@ jmp kernel_main
 %include "disk.asm"
 %include "fat32.asm"
 %include "explorer.asm"
+%include "video.asm"
 %include "shell.asm"
 
 kernel_main:
