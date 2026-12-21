@@ -551,6 +551,12 @@ shell_camser:
     popad
     ret
 
+shell_explorer:
+    pushad
+    call explorer_open
+    popad
+    ret
+
 shell_smpinfo:
     pushad
     mov esi, smp_label
@@ -613,6 +619,7 @@ name_usbdev db "usbdev", 0
 name_usbcfg db "usbcfg", 0
 name_uvcon db "uvcon", 0
 name_camser db "camser", 0
+name_explorer db "explorer", 0
 name_reboot db "reboot", 0
 name_halt   db "halt", 0
 name_exit   db "exit", 0
@@ -640,6 +647,7 @@ cmd_table:
     dd name_usbcfg, shell_usbcfg
     dd name_uvcon, shell_uvcon
     dd name_camser, shell_camser
+    dd name_explorer, shell_explorer
     dd name_reboot, shell_reboot
     dd name_halt,   shell_halt
     dd name_exit,   shell_halt
@@ -700,6 +708,7 @@ help_text:
     db "  usbcfg      read config, count UVC interfaces", 0x0A
     db "  uvcon       UVC probe/commit + stream on", 0x0A
     db "  camser      accept camera frames over COM1", 0x0A
+    db "  explorer    FAT32 file explorer", 0x0A
     db "  reboot      restart via keyboard controller", 0x0A
     db "  halt/exit   stop the CPU", 0x0A, 0
 

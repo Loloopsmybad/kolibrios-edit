@@ -5,12 +5,12 @@ bits 16
 org 0x0600             ; relocate here before loading a large kernel
 
 KERNEL_LBA     equ 1
-KERNEL_SECTORS equ 72
+KERNEL_SECTORS equ 76
 KERNEL_OFFSET  equ 0x1000
 
-VBE_INFO  equ 0xD000
-MODE_INFO equ 0xD100
-GFX_INFO  equ 0xD200     ; fb dd, pitch dw, w dw, h dw, bpp db
+VBE_INFO  equ 0xE400
+MODE_INFO equ 0xE500
+GFX_INFO  equ 0xE600     ; fb dd, pitch dw, w dw, h dw, bpp db
 FONT_BUF  equ 0x8000     ; 256 * 16 bytes
 
 start:

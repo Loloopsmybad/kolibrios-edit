@@ -19,7 +19,7 @@ SYM = symbol_offsets()
 MOUSE_X = SYM["mouse_x"]
 MOUSE_Y = SYM["mouse_y"]
 MOUSE_ENABLED = SYM["mouse_enabled"]
-GFX_INFO = 0xD200              # fb dd, pitch dw, w dw, h dw, bpp db
+GFX_INFO = 0xE600              # fb dd, pitch dw, w dw, h dw, bpp db
 BOOT_WAIT = 8
 
 

@@ -4,7 +4,7 @@
 ; mouse cursor forces a full repaint.
 ; ============================================================
 
-GFX_INFO equ 0xD200
+GFX_INFO equ 0xE600
 CHAR_W   equ 8
 CHAR_H   equ 16
 TEXT_COLS equ 80

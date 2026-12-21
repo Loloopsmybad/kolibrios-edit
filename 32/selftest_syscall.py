@@ -11,7 +11,7 @@ IMAGE = os.path.join(ROOT, "build", "os.img")
 MON_PORT = 4809
 VNC_PORT = 6009
 BOOT_WAIT = 8
-GFX_INFO = 0xD200
+GFX_INFO = 0xE600
 
 SYM = symbol_offsets()
 TEXT_BUF = SYM["text_buf"]

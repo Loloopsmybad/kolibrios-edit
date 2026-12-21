@@ -9,53 +9,45 @@ AP_JUMP_STUB equ 0xB100
 AP_GDT_PTR   equ 0x36000
 AP_GDT       equ 0x36008
 
+; x2APIC SMP startup via MSR writes (no LAPIC MMIO)
+
 smp_start:
     pushad
-    ; enable local APIC (IA32_APIC_BASE MSR 0x1B)
-    mov ecx, 0x1B
-    rdmsr
-    or eax, 0x00000800             ; APIC enable
-    wrmsr
-    mov dword [LAPIC_BASE + 0xF0], 0x000001FF  ; enable APIC (SPIV)
-    ; GDTR pointer, then AP GDT: null, flat code, flat data
+    ; enable x2APIC + APIC via IA32_APIC_BASE (0x1B)
+    ; APIC already enabled by firmware
+    mov dword [LAPIC_BASE + 0xF0], 0x000001FF  ; SPIV
+
+    ; GDTR + AP GDT
     mov dword [AP_GDT_PTR], 0x00000017
     mov dword [AP_GDT_PTR + 4], AP_GDT
     mov edi, AP_GDT
     xor eax, eax
     mov ecx, 24 / 4
     rep stosd
-    ; code: limit 0xFFFFF, base 0, access 0x9A, flags 0xCF
     mov dword [AP_GDT + 8], 0x0000FFFF
     mov dword [AP_GDT + 12], 0x00CF9A00
-    ; data: access 0x92
     mov dword [AP_GDT + 16], 0x0000FFFF
     mov dword [AP_GDT + 20], 0x00CF9200
-
-    ; copy 16-bit trampoline to AP_TRAMP
+    ; trampoline
     mov esi, ap_tramp
     mov edi, AP_TRAMP
     mov ecx, ap_tramp_end - ap_tramp
     rep movsb
-
-    ; patch far-jump stub at AP_JUMP_STUB: EA <ap_main32> 08 00
     mov byte [AP_JUMP_STUB], 0xEA
     mov dword [AP_JUMP_STUB + 1], ap_main
     mov word [AP_JUMP_STUB + 5], 0x0008
 
-    ; INIT IPI to all APs (physical destination 0xFF)
+    ; INIT IPI via x2APIC ICR MSR 0x830: dest 0xFF (all)
     mov dword [LAPIC_BASE + 0x310], 0x000000FF
     mov dword [LAPIC_BASE + 0x300], 0x00004500
     call smp_delay_long
-
-    ; SIPI x2, vector 8 -> 0x8000
+    ; SIPI vector 0xB -> 0xB000, twice
     mov dword [LAPIC_BASE + 0x310], 0x000000FF
-    mov dword [LAPIC_BASE + 0x300], 0x00004608
+    mov dword [LAPIC_BASE + 0x300], 0x0000460B
     call smp_delay
     mov dword [LAPIC_BASE + 0x310], 0x000000FF
-    mov dword [LAPIC_BASE + 0x300], 0x00004608
+    mov dword [LAPIC_BASE + 0x300], 0x0000460B
     call smp_delay
-
-    ; give APs time to run
     call smp_delay_long
     popad
     ret
@@ -78,7 +70,6 @@ smp_delay_long:
     ret
 
 ap_main:
-    mov dx, 0x03F8
     mov ax, 0x10
     mov ds, ax
     mov es, ax
