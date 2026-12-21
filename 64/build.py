@@ -100,11 +100,20 @@ def main():
 
     if len(boot) != 512:
         raise SystemExit("boot sector must be exactly 512 bytes, got %d" % len(boot))
-    if len(kernel) > 96 * 512:
-        raise SystemExit("kernel exceeds 96 sectors: %d bytes" % len(kernel))
+    if len(kernel) > 76 * 512:
+        raise SystemExit("kernel exceeds 76 sectors: %d bytes" % len(kernel))
 
     image = bytearray(boot + kernel)
-    image.extend(b"\x00" * (IMAGE_SIZE - len(image)))
+    # FAT32 demo data at LBA 300 (same layout as the 32-bit stage).
+    data_path = os.path.join(ROOT, "..", "32", "build", "data.img")
+    if os.path.exists(data_path):
+        data = open(data_path, "rb").read()[:8192 * 512]
+        off = 300 * 512
+        if len(image) < off + len(data):
+            image.extend(b"\x00" * (off + len(data) - len(image)))
+        image[off:off + len(data)] = data
+    if len(image) < IMAGE_SIZE:
+        image.extend(b"\x00" * (IMAGE_SIZE - len(image)))
     with open(IMAGE, "wb") as handle:
         handle.write(image)
 

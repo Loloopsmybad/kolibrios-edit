@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 NASM = r"C:\Program Files (x86)\NASM\nasm.exe"
 KERNEL_ASM = os.path.join(ROOT, "kernel", "kernel.asm")
 GEN = os.path.join(ROOT, "kernel", "gen")
-KERNEL_LOAD = 0x10000
+KERNEL_LOAD = 0x1000
 
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 DUMP_LINE = re.compile(r"^([0-9a-fA-F]{4,}):\s+((?:0x[0-9a-fA-F]{2}\s*)+)", re.M)

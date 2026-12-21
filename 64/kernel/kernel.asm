@@ -1,12 +1,13 @@
 ; DemonCore 64-bit kernel (long mode).
-; Reuses the 32-bit driver modules unchanged; compatibility macros map the
-; 32-bit register-save idioms onto 64-bit equivalents, and the IDT uses
-; 16-byte long-mode gates.
+;
+; The proven 32-bit bootloader loads us at 0x1000 in protected mode with a
+; 32bpp VBE framebuffer already configured.  We switch ourselves into long
+; mode at entry, then run the shared 32-bit drivers (mechanically adapted by
+; build.py) with a 64-bit IDT.
 
-bits 64
-org 0x10000
+bits 32
+org 0x1000
 
-; ---- 32-bit idiom compatibility ----------------------------------------
 %macro pushad 0
     push rax
     push rcx
@@ -31,10 +32,68 @@ org 0x10000
     iretq
 %endmacro
 
+    jmp switch_long
+
+; ------------------------------------------------------------------
+; Enter long mode from 32-bit protected mode.
+; Page tables at 0x60000: PML4 -> PDPT -> PDT, 2 MiB pages.
+;   PDT[0]   maps 0..2 MiB identity
+;   PDT[488] maps the VBE LFB at 0xFD000000
+; GDT at 0x70000: null, 32-bit code/data, 64-bit code (selector 0x18).
+; ------------------------------------------------------------------
+switch_long:
+    ; DS/ES/SS still carry the real-mode 64 KB limit; reload them with the
+    ; bootloader's flat 4 GB data descriptor before touching high memory.
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov esp, 0x90000
+
+    xor eax, eax
+    mov edi, 0x60000
+    mov ecx, 3072
+    rep stosd
+
+    mov dword [0x60000], 0x61003
+    mov dword [0x61000], 0x62003
+    mov dword [0x61018], 0x62003
+    mov dword [0x62000], 0x00000083
+    mov dword [0x62000 + 488*8], 0xFD000083
+
+    mov edi, 0x70000
+    mov ecx, 32 / 4
+    rep stosd
+    mov dword [0x70008], 0x0000FFFF
+    mov dword [0x7000C], 0x00CF9A00
+    mov dword [0x70010], 0x0000FFFF
+    mov dword [0x70014], 0x00CF9200
+    mov dword [0x70018], 0x0000FFFF
+    mov dword [0x7001C], 0x00AF9A00
+    mov word [0x70100], 31
+    mov dword [0x70102], 0x70000
+    lgdt [0x70100]
+
+    mov eax, cr4
+    or  eax, 0x20
+    mov cr4, eax
+    mov eax, 0x60000
+    mov cr3, eax
+    mov ecx, 0xC0000080
+    rdmsr
+    or  eax, 0x100
+    wrmsr
+    mov eax, cr0
+    or  eax, 0x80000001
+    mov cr0, eax
+    jmp 0x18:kernel64
+
+align 16
+kernel64:
+bits 64
     jmp kernel_main
 
 ; ---- Shared drivers (from the 32-bit stage) -----------------------------
-; display.asm pulls in font.asm itself.
 %include "display.asm"
 %include "timer.asm"
 %include "keyboard.asm"
@@ -52,8 +111,6 @@ org 0x10000
 %include "shell.asm"
 
 kernel_main:
-    mov rax, 0x7000-21
-    mov byte [rax], 'K'
     mov ax, 0x10
     mov ds, ax
     mov es, ax
@@ -100,16 +157,15 @@ setup_idt64:
 
 ; EAX = handler address, EBX = byte offset into IDT
 set_gate64:
-    mov [idt + ebx], ax             ; offset low 16
-    mov word [idt + ebx + 2], 0x08  ; long-mode code selector
-    mov word [idt + ebx + 4], 0x8E00 ; present, DPL0, 64-bit interrupt gate
+    mov [idt + ebx], ax
+    mov word [idt + ebx + 2], 0x18
+    mov word [idt + ebx + 4], 0x8E00
     shr eax, 16
-    mov [idt + ebx + 6], ax         ; offset high 16
-    mov dword [idt + ebx + 8], 0    ; offset 63:32
-    mov dword [idt + ebx + 12], 0   ; reserved
+    mov [idt + ebx + 6], ax
+    mov dword [idt + ebx + 8], 0
+    mov dword [idt + ebx + 12], 0
     ret
 
-; PIC remap: master 0x20..0x27, slave 0x28..0x2F; unmask IRQ0/1/2/12.
 remap_pic:
     pushad
     mov al, 0x11
@@ -137,7 +193,6 @@ banner  db "DemonCore 64-bit long mode", 0x0A, 0
 hint    db "Native display + keyboard + mouse drivers.", 0x0A, 0
 prompt  db "DC64> ", 0
 
-; ---- Long-mode IDT: 256 gates x 16 bytes -------------------------------
 align 16
 idt:
     times 256 * 16 db 0
