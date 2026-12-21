@@ -1,26 +1,38 @@
-; Raw grayscale video player: 8 frames of 160x120 at VIDEO_LBA.
-; Each frame is padded to 38 sectors so frame N starts at LBA + N*38.
+; Raw grayscale video player with on-disk header.
+;   VIDEO_LBA      : frame_count (dd), inter-frame delay (dd)
+;   VIDEO_LBA + 1  : frames of 160x120 grey, each padded to 38 sectors.
 
-VIDEO_LBA      equ 8500
-VIDEO_FRAME    equ 160*120
-VIDEO_SECTORS  equ 38
-VIDEO_BUF      equ 0x52000
+VIDEO_LBA     equ 8500
+VIDEO_FRAME   equ 160*120
+VIDEO_SECTORS equ 38
+VIDEO_BUF     equ 0x52000
 
 video_play:
     pushad
+    mov eax, VIDEO_LBA
+    mov ecx, 1
+    mov edi, VIDEO_BUF
+    call ata_read
+    mov eax, [VIDEO_BUF]
+    mov [video_frames], eax
+    mov eax, [VIDEO_BUF + 4]
+    mov [video_delay], eax
     mov dword [video_frame], 0
 .loop:
     mov eax, [video_frame]
-    cmp eax, 8
+    cmp eax, [video_frames]
     jae .done
-    ; LBA = VIDEO_LBA + frame*38, read 38 sectors
     mov eax, [video_frame]
     imul eax, VIDEO_SECTORS
-    add eax, VIDEO_LBA
+    add eax, VIDEO_LBA + 1
     mov ecx, VIDEO_SECTORS
     mov edi, VIDEO_BUF
     call ata_read
     call video_draw
+    mov ecx, [video_delay]
+.delay:
+    in al, 0x80
+    loop .delay
     inc dword [video_frame]
     jmp .loop
 .done:
@@ -30,9 +42,9 @@ video_play:
 video_draw:
     pushad
     mov esi, VIDEO_BUF
-    xor ebx, ebx                    ; row (0..119)
+    xor ebx, ebx
 .row:
-    xor ebp, ebp                    ; col (0..159)
+    xor ebp, ebp
 .col:
     mov eax, ebx
     imul eax, 160
@@ -43,10 +55,8 @@ video_draw:
     mov edx, ecx
     shl edx, 8
     or eax, edx
-    or eax, ecx                     ; EAX = grey in R=G=B
+    or eax, ecx
     mov [v_color], eax
-
-    ; left pixel of the 2x2 pair
     mov ecx, ebp
     shl ecx, 1
     add ecx, VID_X
@@ -55,8 +65,6 @@ video_draw:
     add edx, VID_Y
     mov eax, [v_color]
     call display_putpixel
-
-    ; right pixel - set BOTH x and y again (display_putpixel clobbers EDX)
     mov ecx, ebp
     shl ecx, 1
     add ecx, VID_X
@@ -66,7 +74,6 @@ video_draw:
     add edx, VID_Y
     mov eax, [v_color]
     call display_putpixel
-
     inc ebp
     cmp ebp, 160
     jb .col
@@ -76,5 +83,7 @@ video_draw:
     popad
     ret
 
-video_frame dd 0
-v_color     dd 0
+video_frame  dd 0
+video_frames dd 0
+video_delay  dd 0
+v_color      dd 0

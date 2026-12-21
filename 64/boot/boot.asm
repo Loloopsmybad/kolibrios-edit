@@ -3,7 +3,7 @@
 ; enters long mode via the staged PE -> compat -> PG -> 64-bit sequence.
 
 bits 16
-org 0x7C00
+org 0x0600
 
 KERNEL_LBA     equ 1
 KERNEL_SECTORS equ 96
@@ -14,12 +14,21 @@ GFX_INFO  equ 0xE600          ; fb dd, pitch dw, w dw, h dw, bpp db
 PT_BASE   equ 0x60000         ; page tables (clear of kernel + scrollback)
 
 start:
+    ; Relocate off 0x7C00: BIOS video calls clobber the boot sector area.
     cli
     xor ax, ax
     mov ds, ax
     mov es, ax
     mov ss, ax
     mov sp, 0x7C00
+    cld
+    mov si, 0x7C00
+    mov di, 0x0600
+    mov cx, 256
+    rep movsw
+    jmp 0x0000:start_reloc
+
+start_reloc:
     sti
 
     ; Load kernel to physical 0x10000 with INT 13h extensions.
@@ -32,30 +41,57 @@ start:
     mov ah, 0x42
     mov dl, 0x80
     int 0x13
-    jc .hang
+    jc hang
 
-    ; ---- VBE: try common 32bpp LFB modes ----
-    mov ax, MODE_INFO >> 4
+    ; ---- VBE: find a >=800x600x32 linear framebuffer mode ----
+    mov ax, 0xE400
+    shr ax, 4
     mov es, ax
-    xor di, di
-    mov si, modes
-.next_mode:
-    mov cx, [si]
-    test cx, cx
-    jz .have_gfx                   ; no gfx -> bpp stays 0
-    add si, 2
-    mov bx, cx
-    or bx, 0x4000                  ; linear framebuffer
-    mov ax, 0x4F02
+    mov ax, 0xE400
+    and ax, 0x0F
+    mov di, ax
+    mov dword [es:di], 0x32454256
+    mov ax, 0x4F00
     int 0x10
     cmp ax, 0x004F
-    jne .next_mode
+    jne .no_gfx
+
+    mov ax, [0xE400 + 14]
+    mov [list_off], ax
+    mov ax, [0xE400 + 16]
+    mov [list_seg], ax
+.scan:
+    mov ax, [list_seg]
+    mov es, ax
+    mov di, [list_off]
+    mov cx, [es:di]
+    cmp cx, 0xFFFF
+    je .no_gfx
+    add word [list_off], 2
+
+    mov ax, MODE_INFO >> 4
+    mov es, ax
+    mov ax, MODE_INFO
+    and ax, 0x0F
+    mov di, ax
     mov ax, 0x4F01
     int 0x10
     cmp ax, 0x004F
-    jne .next_mode
+    jne .scan
+
+    mov dx, [MODE_INFO]
+    and dx, 0x0091
+    cmp dx, 0x0091
+    jne .scan
     cmp byte [MODE_INFO + 25], 32
-    jne .next_mode
+    jne .scan
+    mov bx, cx
+    or bx, 0x4000
+    mov ax, 0x4F02
+    int 0x10
+    cmp ax, 0x004F
+    jne .no_gfx
+
     mov ax, [MODE_INFO + 40]
     mov [GFX_INFO], ax
     mov ax, [MODE_INFO + 42]
@@ -67,6 +103,9 @@ start:
     mov ax, [MODE_INFO + 20]
     mov [GFX_INFO + 8], ax
     mov byte [GFX_INFO + 10], 32
+    jmp .have_gfx
+.no_gfx:
+    mov byte [GFX_INFO + 10], 0
 .have_gfx:
     in al, 0x92                    ; enable A20
     or al, 0x02
@@ -86,7 +125,7 @@ start:
     mov dword [edi + 24], 0x00062003 ; PDPT[3] -> 3..4 GB
     mov edi, PT_BASE + 0x2000
     mov dword [edi], 0x00000083    ; 0..2 MiB identity
-    mov dword [edi + 488*8], 0x0FD00083 ; VBE LFB at 0xFD000000
+    mov dword [edi + 488*8], 0xFD000083 ; VBE LFB at 0xFD000000
     mov dword [edi + 511*8], 0x0FFE00083 ; top 2 MiB
 
     lgdt [gdtr]
@@ -116,10 +155,10 @@ compat_start:
     retf
 bits 16
 
-.hang:
+hang:
     cli
     hlt
-    jmp .hang
+    jmp hang
 
 align 16
 dapa:
@@ -130,7 +169,8 @@ dapa:
     dd KERNEL_LBA
     dd 0
 
-modes dw 0x13C, 0x140, 0x118, 0
+list_off dw 0
+list_seg dw 0
 
 ; GDT: null, 32-bit code/data, 64-bit code (selector 0x18)
 gdt_start:
