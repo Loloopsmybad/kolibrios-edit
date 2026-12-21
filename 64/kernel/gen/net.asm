@@ -137,9 +137,11 @@ net_detect:
     jae .next_bus
     mov eax, ebx
     shl eax, 8
-    shl ecx, 3
-    or  eax, ecx
+    mov edx, ecx
+    shl edx, 3
+    or  eax, edx
     or  eax, 0x80000000
+    mov [net_tmp], eax
     mov edx, 0x0CF8
     out dx, eax
     mov edx, 0x0CFC
@@ -147,12 +149,9 @@ net_detect:
     cmp eax, 0xFFFFFFFF
     je .next_dev
     ; check class = 0x020000 (Ethernet)
+    mov eax, [net_tmp]
+    or  eax, 0x00000008
     mov edx, 0x0CF8
-    mov eax, ebx
-    shl eax, 8
-    shl ecx, 3
-    or  eax, ecx
-    or  eax, 0x80000008
     out dx, eax
     mov edx, 0x0CFC
     in  eax, dx
@@ -161,12 +160,8 @@ net_detect:
     cmp eax, 0x020000
     jne .next_dev
     ; is it Intel?
+    mov eax, [net_tmp]
     mov edx, 0x0CF8
-    mov eax, ebx
-    shl eax, 8
-    shl ecx, 3
-    or  eax, ecx
-    or  eax, 0x80000000
     out dx, eax
     mov edx, 0x0CFC
     in  eax, dx
@@ -179,24 +174,18 @@ net_detect:
     shr eax, 16
     mov [net_device], ax
     ; enable bus master + memory space in command register
+    mov eax, [net_tmp]
+    or  eax, 0x00000004
     mov edx, 0x0CF8
-    mov eax, ebx
-    shl eax, 8
-    shl ecx, 3
-    or  eax, ecx
-    or  eax, 0x80000004
     out dx, eax
     mov edx, 0x0CFC
     in  eax, dx
     or  eax, 0x00000006
     out dx, eax
     ; BAR0 (offset 0x10)
+    mov eax, [net_tmp]
+    or  eax, 0x00000010
     mov edx, 0x0CF8
-    mov eax, ebx
-    shl eax, 8
-    shl ecx, 3
-    or  eax, ecx
-    or  eax, 0x80000010
     out dx, eax
     mov edx, 0x0CFC
     in  eax, dx
@@ -218,6 +207,7 @@ net_read_mac:
     pushad
     mov edx, [net_mmio]
     xor ebx, ebx
+    mov ecx, 0x1000
 .byte:
     cmp ebx, 6
     jae .done
@@ -228,7 +218,11 @@ net_read_mac:
     mov [edx + REG_EERD], eax
 .eerd_wait:
     test dword [edx + REG_EERD], (1 << 4)
+    jz  .eerd_ready
+    dec ecx
     jnz .eerd_wait
+    jmp .done
+.eerd_ready:
     mov eax, [edx + REG_EERD]
     shr eax, 16                    ; data
     test ebx, 1
