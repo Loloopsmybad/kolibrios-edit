@@ -59,12 +59,63 @@ net_init:
     call net_detect
     cmp dword [net_mmio], 0
     je .done
-    ; Only trust a sane MMIO BAR (below 4 GiB, 4 KiB aligned, non-zero).
     mov eax, [net_mmio]
     test eax, 0xFFF
     jnz .done
-    cmp eax, 0xFFFFF000
-    jae .done
+    mov edx, eax
+    mov ecx, 0x200000
+    ; reset
+    or dword [edx + REG_CTRL], CTRL_RST
+    ; brief settle after reset
+    mov ecx, 0x10000
+.settle:
+    in al, 0x80
+    loop .settle
+    mov dword [edx + REG_IMC], 0xFFFFFFFF
+    mov eax, [edx + REG_ICR]
+    mov dword [edx + REG_ITR], 0
+    mov dword [edx + REG_PBA], 0x00000004
+    mov dword [edx + REG_RDTR], 0
+    mov dword [edx + REG_TXCW], 0x00008060
+    mov eax, [edx + REG_CTRL]
+    or  eax, CTRL_SLU | CTRL_ASDE
+    and eax, ~((1 << 3) | (1 << 7) | (1 << 30) | (1 << 31))
+    mov [edx + REG_CTRL], eax
+    lea edi, [edx + 0x5200]
+    xor eax, eax
+    mov ecx, 4
+    rep stosd
+    ; RX ring
+    mov edi, RX_RING
+    mov ecx, RX_COUNT
+.rx_setup:
+    mov eax, RX_BUFS
+    mov [edi], eax
+    mov dword [edi+4], 0
+    mov dword [edi+8], 0
+    mov dword [edi+12], 0
+    add edi, DESC_SIZE
+    loop .rx_setup
+    mov dword [edx + REG_RDBAL], RX_RING
+    mov dword [edx + REG_RDBAH], 0
+    mov dword [edx + REG_RDLEN], RX_COUNT * DESC_SIZE
+    mov dword [edx + REG_RDH], 0
+    mov dword [edx + REG_RDT], RX_COUNT - 1
+    mov dword [edx + REG_RCTL], RCTL_BAM | RCTL_SECRC
+    ; TX ring
+    mov edi, TX_RING
+    mov ecx, TX_COUNT * DESC_SIZE / 4
+    xor eax, eax
+    rep stosd
+    mov dword [edx + REG_TDBAL], TX_RING
+    mov dword [edx + REG_TDBAH], 0
+    mov dword [edx + REG_TDLEN], TX_COUNT * DESC_SIZE
+    mov dword [edx + REG_TDH], 0
+    mov dword [edx + REG_TDT], 0
+    mov dword [edx + REG_TCTL], 0x010400FA
+    mov dword [edx + REG_TIPG], 0x0060200A
+    or dword [edx + REG_RCTL], RCTL_EN
+    call net_read_mac
     mov byte [net_ready], 1
 .done:
     popad

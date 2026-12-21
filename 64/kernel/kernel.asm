@@ -60,6 +60,8 @@ switch_long:
     mov dword [0x61018], 0x62003
     mov dword [0x62000], 0x00000083
     mov dword [0x62000 + 488*8], 0xFD000083
+    ; NIC MMIO window 0xFEA00000..0xFEBFFFFF (e1000 BAR at 0xFEBC0000)
+    mov dword [0x62000 + 501*8], 0xFEA00083
 
     mov edi, 0x70000
     mov ecx, 32 / 4
